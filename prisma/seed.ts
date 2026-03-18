@@ -129,7 +129,7 @@ async function seedRolesAndPersonnel() {
   });
 
   console.log('✅ Roles and personnel seeded');
-  return { appraiserPersonnel, assessorPersonnel, staffPersonnel };
+  return { appraiserPersonnel, assessorPersonnel, staffPersonnel, appraiserUserAccount, assessorUserAccount };
 }
 
 async function seedPropertyOwnersAndProperties() {
@@ -259,6 +259,7 @@ async function seedService11Requests(
   property: any,
   serviceType: any,
   appraiserPersonnel: any,
+  appraiserUserAccount: any,
   assessorPersonnel: any,
   staffPersonnel: any,
 ) {
@@ -428,7 +429,7 @@ async function seedService11Requests(
   await prisma.transactionLog.create({
     data: {
       requestId: sr11b.id,
-      actorId: appraiserPersonnel.user?.id || uuidv4(), // Will use appraiser's user account if available
+      actorId: appraiserUserAccount.id || uuidv4(), // Will use appraiser's user account if available
       actionPerformed: 'FAAS_PREPARED',
       fromStatus: 'INSPECTION_SCHEDULED',
       toStatus: 'FAAS_PREPARED',
@@ -676,7 +677,7 @@ async function main() {
   try {
     console.log('\n🌱 Starting seed for Services 11 & 12...\n');
 
-    const { appraiserPersonnel, assessorPersonnel, staffPersonnel } =
+    const { appraiserPersonnel, assessorPersonnel, staffPersonnel, appraiserUserAccount } =
       await seedRolesAndPersonnel();
 
     const { owner1, owner2, property1, property2a, property2b } =
@@ -689,6 +690,7 @@ async function main() {
       property1,
       service11,
       appraiserPersonnel,
+      appraiserUserAccount,
       assessorPersonnel,
       staffPersonnel,
     );
