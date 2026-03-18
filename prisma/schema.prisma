@@ -31,6 +31,11 @@ enum CertificationStatus {
   REJECTED
 }
 
+enum RequestType {
+  CERTIFICATION
+  TAX_DECLARATION
+}
+
 /// Lifecycle status for tax declaration requests (services 10–16).
 enum TaxDeclarationStatus {
   SUBMITTED
@@ -100,7 +105,7 @@ model ServiceRequest {
   /// request can be looked up without knowing its type first.
   trackingNumber String   @unique @map("tracking_number") @db.VarChar(80)
   /// Discriminator — tells consumers which child table to join for full data.
-  requestType    String   @map("request_type") @db.VarChar(50)
+  requestType    RequestType @map("request_type")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   certificationRequest  CertificationRequest?
@@ -133,6 +138,9 @@ model Role {
   @@map("role")
 }
 
+/// Soft-delete only — use deletedAt. Hard deletes will violate FK constraints
+/// on certification_record, faas_record, transaction_log, and others.
+/// Deactivated personnel retain their historical associations.
 model Personnel {
   id            BigInt    @id @default(autoincrement())
   userAccountId String?   @unique @map("user_account_id") @db.Uuid
@@ -656,8 +664,8 @@ model TransactionLog {
 
   request     ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   actor       UserAccount    @relation(fields: [actorId], references: [id])
-  personnel   Personnel?     @relation(fields: [personnelId], references: [id])
   personnelId BigInt?
+  personnel   Personnel?     @relation(fields: [personnelId], references: [id])
 
   @@index([requestId], map: "idx_log_request")
   @@index([actorId], map: "idx_log_actor")

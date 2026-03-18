@@ -1,0 +1,359 @@
+Service,Phase,Action
+1. Certification of Adjoining Lots,SUBMIT REQUEST,Receive Letter Request and requirements
+1. Certification of Adjoining Lots,SUBMIT REQUEST,Verify record in the system
+1. Certification of Adjoining Lots,SUBMIT REQUEST,Issue Order of Payment
+1. Certification of Adjoining Lots,PAYMENT,Receive corresponding fee
+1. Certification of Adjoining Lots,PAYMENT,Issue Official Receipt
+1. Certification of Adjoining Lots,SUBMIT OFFICIAL RECEIPT,Receive Official Receipt and attach to request and attachments
+1. Certification of Adjoining Lots,SUBMIT OFFICIAL RECEIPT,Encode in the Tracking System
+1. Certification of Adjoining Lots,SUBMIT OFFICIAL RECEIPT,Prepare Certification of Adjoining Lots
+1. Certification of Adjoining Lots,SUBMIT OFFICIAL RECEIPT,Encode and Print Certification of Adjoining Lots
+1. Certification of Adjoining Lots,SUBMIT OFFICIAL RECEIPT,Review and affix initials
+1. Certification of Adjoining Lots,SUBMIT OFFICIAL RECEIPT,Review and sign the Certification
+1. Certification of Adjoining Lots,RECEIVING,Stamp dry seal in the document
+1. Certification of Adjoining Lots,RECEIVING,Release Certification
+1. Certification of Adjoining Lots,RECEIVING,Update the Tracking System
+1. Certification of Adjoining Lots,RECEIVING,File all documents
+2. Certification of No Improvement,SUBMIT REQUEST,"Receive Request Form and
+requirements"
+2. Certification of No Improvement,SUBMIT REQUEST,Verify record in the system
+2. Certification of No Improvement,SUBMIT REQUEST,Issue Order of Payment
+2. Certification of No Improvement,PAYMENT,Receive corresponding fee
+2. Certification of No Improvement,PAYMENT,Issue Official Receipt
+2. Certification of No Improvement,SUBMIT OFFICIAL RECEIPT,Receive Official Receipt and attach to request and attachments
+2. Certification of No Improvement,SUBMIT OFFICIAL RECEIPT,Encode in the Tracking System
+2. Certification of No Improvement,SUBMIT OFFICIAL RECEIPT,Review of the data and information in the Tax Declaration of Real Property
+2. Certification of No Improvement,SUBMIT OFFICIAL RECEIPT,Encode client's information in the system
+2. Certification of No Improvement,SUBMIT OFFICIAL RECEIPT,Print certificate of No Improvement
+2. Certification of No Improvement,SUBMIT OFFICIAL RECEIPT,Review and affix initials
+2. Certification of No Improvement,SUBMIT OFFICIAL RECEIPT,Sign the Certification
+2. Certification of No Improvement,RECEIVING,Stamp dry seal in the document
+2. Certification of No Improvement,RECEIVING,Release Certification
+2. Certification of No Improvement,RECEIVING,Update the Tracking System
+2. Certification of No Improvement,RECEIVING,File all documents
+3. Certificate of Non-Ownership or No Property Holdings,SUBMIT REQUEST,"Receive Request Form and
+requirements"
+3. Certificate of Non-Ownership or No Property Holdings,SUBMIT REQUEST,Verify record in the system
+3. Certificate of Non-Ownership or No Property Holdings,SUBMIT REQUEST,Issue Order of Payment
+3. Certificate of Non-Ownership or No Property Holdings,PAYMENT,Receive corresponding fee
+3. Certificate of Non-Ownership or No Property Holdings,PAYMENT,Issue Official Receipt
+3. Certificate of Non-Ownership or No Property Holdings,SUBMIT OFFICIAL RECEIPT,Receive Official Receipt and attach to request and attachments
+3. Certificate of Non-Ownership or No Property Holdings,SUBMIT OFFICIAL RECEIPT,Encode in the Tracking System
+3. Certificate of Non-Ownership or No Property Holdings,SUBMIT OFFICIAL RECEIPT,Review of the data and information in the Tax Declaration of Real Property
+3. Certificate of Non-Ownership or No Property Holdings,SUBMIT OFFICIAL RECEIPT,Encode client's information in the system
+3. Certificate of Non-Ownership or No Property Holdings,SUBMIT OFFICIAL RECEIPT,Print Certificate of No Property
+3. Certificate of Non-Ownership or No Property Holdings,SUBMIT OFFICIAL RECEIPT,Review and affix initials
+3. Certificate of Non-Ownership or No Property Holdings,SUBMIT OFFICIAL RECEIPT,Sign the Certification
+3. Certificate of Non-Ownership or No Property Holdings,RECEIVING,Stamp dry seal in the document
+3. Certificate of Non-Ownership or No Property Holdings,RECEIVING,Release Certification
+3. Certificate of Non-Ownership or No Property Holdings,RECEIVING,Update the Tracking System
+3. Certificate of Non-Ownership or No Property Holdings,RECEIVING,File all documents
+4. Certification of Territorial/ Non-Territorial Jurisdiction,SUBMIT REQUEST,Receive Letter Request and requirements
+4. Certification of Territorial/ Non-Territorial Jurisdiction,SUBMIT REQUEST,Verify record in the system
+4. Certification of Territorial/ Non-Territorial Jurisdiction,SUBMIT REQUEST,Issue Order of Payment
+4. Certification of Territorial/ Non-Territorial Jurisdiction,PAYMENT,Receive corresponding fee
+4. Certification of Territorial/ Non-Territorial Jurisdiction,PAYMENT,Issue Official Receipt
+4. Certification of Territorial/ Non-Territorial Jurisdiction,SUBMIT OFFICIAL RECEIPT,Receive Official Receipt and attach to request and attachments
+4. Certification of Territorial/ Non-Territorial Jurisdiction,SUBMIT OFFICIAL RECEIPT,Encode in the Tracking System
+4. Certification of Territorial/ Non-Territorial Jurisdiction,SUBMIT OFFICIAL RECEIPT,Prepare Certification of NonTerritorial Jurisdiction Encode and print Certification
+4. Certification of Territorial/ Non-Territorial Jurisdiction,SUBMIT OFFICIAL RECEIPT,Review and affix initials
+4. Certification of Territorial/ Non-Territorial Jurisdiction,SUBMIT OFFICIAL RECEIPT,Review and sign the Certification
+4. Certification of Territorial/ Non-Territorial Jurisdiction,RECEIVING,Stamp dry seal in the document
+4. Certification of Territorial/ Non-Territorial Jurisdiction,RECEIVING,Release Certification
+4. Certification of Territorial/ Non-Territorial Jurisdiction,RECEIVING,Update the Tracking System
+4. Certification of Territorial/ Non-Territorial Jurisdiction,RECEIVING,File all documents
+5. Certification of Prevailing or Previous Assessment,SUBMIT REQUEST,"Receive Request Form and
+requirements"
+5. Certification of Prevailing or Previous Assessment,SUBMIT REQUEST,Verify record in the system
+5. Certification of Prevailing or Previous Assessment,SUBMIT REQUEST,Issue Order of Payment
+5. Certification of Prevailing or Previous Assessment,PAYMENT,Receive corresponding fee
+5. Certification of Prevailing or Previous Assessment,PAYMENT,Issue Official Receipt
+5. Certification of Prevailing or Previous Assessment,SUBMIT OFFICIAL RECEIPT,Receive Official Receipt and attach to request and attachments
+5. Certification of Prevailing or Previous Assessment,SUBMIT OFFICIAL RECEIPT,Encode in the Tracking System
+5. Certification of Prevailing or Previous Assessment,SUBMIT OFFICIAL RECEIPT,Prepare Certification of Prevailing or Previous Assessment
+5. Certification of Prevailing or Previous Assessment,SUBMIT OFFICIAL RECEIPT,Print Certificate of Prevailing or Previous Assessment
+5. Certification of Prevailing or Previous Assessment,SUBMIT OFFICIAL RECEIPT,Review and affix initials
+5. Certification of Prevailing or Previous Assessment,SUBMIT OFFICIAL RECEIPT,Sign the Certification
+5. Certification of Prevailing or Previous Assessment,RECEIVING,Stamp dry seal in the document
+5. Certification of Prevailing or Previous Assessment,RECEIVING,Release Certification
+5. Certification of Prevailing or Previous Assessment,RECEIVING,Update the Tracking System
+5. Certification of Prevailing or Previous Assessment,RECEIVING,File all documents
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),SUBMIT REQUEST,"Receive Request Form and
+requirements"
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),SUBMIT REQUEST,Verify record in the system
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),SUBMIT REQUEST,Issue Order of Payment
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),PAYMENT,Receive corresponding fee
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),PAYMENT,Issue Official Receipt
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),SUBMIT OFFICIAL RECEIPT,Receive Official Receipt and attach to request and attachments
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),SUBMIT OFFICIAL RECEIPT,Encode in the Tracking System
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),SUBMIT OFFICIAL RECEIPT,Review of the data and information in the Tax Declaration of Real Property
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),SUBMIT OFFICIAL RECEIPT,Prepare Certificate of Property Holdings/ No Land Holdings (Improvement Only)
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),SUBMIT OFFICIAL RECEIPT,Print Certificate of Property Holdings/ No Land Holdings (Improvement Only)
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),SUBMIT OFFICIAL RECEIPT,Review and affix initials
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),SUBMIT OFFICIAL RECEIPT,Sign the Certification
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),RECEIVING,Stamp dry seal in the document
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),RECEIVING,Release Certification
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),RECEIVING,Update the Tracking System
+6. Certification of Property Holdings/ No Land Holdings (Improvement Only),RECEIVING,File all documents
+7. Certified Copy of B-Series Property Record,SUBMIT REQUEST,"Receive Request Form and
+requirements"
+7. Certified Copy of B-Series Property Record,SUBMIT REQUEST,Verify record in the system
+7. Certified Copy of B-Series Property Record,SUBMIT REQUEST,Issue Order of Payment
+7. Certified Copy of B-Series Property Record,PAYMENT,Receive corresponding fee
+7. Certified Copy of B-Series Property Record,PAYMENT,Issue Official Receipt
+7. Certified Copy of B-Series Property Record,SUBMIT OFFICIAL RECEIPT,Receive Official Receipt and attach to request and attachments
+7. Certified Copy of B-Series Property Record,SUBMIT OFFICIAL RECEIPT,Encode in the Tracking System
+7. Certified Copy of B-Series Property Record,SUBMIT OFFICIAL RECEIPT,Search Record on file
+7. Certified Copy of B-Series Property Record,SUBMIT OFFICIAL RECEIPT,Photocopy the document
+7. Certified Copy of B-Series Property Record,SUBMIT OFFICIAL RECEIPT,Review and affix initials
+7. Certified Copy of B-Series Property Record,SUBMIT OFFICIAL RECEIPT,Review and sign the Certified Copy of B-Series Property Record
+7. Certified Copy of B-Series Property Record,RECEIVING,Stamp dry seal in the document
+7. Certified Copy of B-Series Property Record,RECEIVING,Release Certification
+7. Certified Copy of B-Series Property Record,RECEIVING,Update the Tracking System
+7. Certified Copy of B-Series Property Record,RECEIVING,File all documents
+8. Certified Copy of Tax Declaration,SUBMIT REQUEST,"Receive Request Form and
+requirements"
+8. Certified Copy of Tax Declaration,SUBMIT REQUEST,Verify record in the system
+8. Certified Copy of Tax Declaration,SUBMIT REQUEST,Issue Order of Payment
+8. Certified Copy of Tax Declaration,PAYMENT,Receive corresponding fee
+8. Certified Copy of Tax Declaration,PAYMENT,Issue Official Receipt
+8. Certified Copy of Tax Declaration,SUBMIT OFFICIAL RECEIPT,Receive Official Receipt and attach to request and attachments
+8. Certified Copy of Tax Declaration,SUBMIT OFFICIAL RECEIPT,Encode in the Tracking System
+8. Certified Copy of Tax Declaration,SUBMIT OFFICIAL RECEIPT,Review of the data and information in the Tax Declaration of Real Property
+8. Certified Copy of Tax Declaration,SUBMIT OFFICIAL RECEIPT,Encode client's information in the system
+8. Certified Copy of Tax Declaration,SUBMIT OFFICIAL RECEIPT,Print Certified Copy of Tax Declaration
+8. Certified Copy of Tax Declaration,SUBMIT OFFICIAL RECEIPT,Review and affix initials
+8. Certified Copy of Tax Declaration,SUBMIT OFFICIAL RECEIPT,Sign the Certified Copy of Tax Declaration
+8. Certified Copy of Tax Declaration,RECEIVING,Stamp dry seal in the document
+8. Certified Copy of Tax Declaration,RECEIVING,Release Certification
+8. Certified Copy of Tax Declaration,RECEIVING,Update the Tracking System
+8. Certified Copy of Tax Declaration,RECEIVING,File all documents
+9. Certified Copy of Tax Map,SUBMIT REQUEST,Receive Letter Request and requirements
+9. Certified Copy of Tax Map,SUBMIT REQUEST,Verify record in the system
+9. Certified Copy of Tax Map,SUBMIT REQUEST,Issue Order of Payment
+9. Certified Copy of Tax Map,PAYMENT,Receive corresponding fee
+9. Certified Copy of Tax Map,PAYMENT,Issue Official Receipt
+9. Certified Copy of Tax Map,SUBMIT OFFICIAL RECEIPT,Receive Official Receipt and attach to request and attachments
+9. Certified Copy of Tax Map,SUBMIT OFFICIAL RECEIPT,Encode in the Tracking System
+9. Certified Copy of Tax Map,SUBMIT OFFICIAL RECEIPT,Prepare Certified Copy of Tax Map
+9. Certified Copy of Tax Map,SUBMIT OFFICIAL RECEIPT,Print Certified Copy of Tax Map
+9. Certified Copy of Tax Map,SUBMIT OFFICIAL RECEIPT,Review and affix initials
+9. Certified Copy of Tax Map,SUBMIT OFFICIAL RECEIPT,Review and sign the Certified Copy of Tax Map
+9. Certified Copy of Tax Map,RECEIVING,Release Certification
+9. Certified Copy of Tax Map,RECEIVING,Update the Tracking System
+9. Certified Copy of Tax Map,RECEIVE,File all documents
+10. New Tax Declaration (Building and Machinery),SUBMISSION,"Receive the Request for Real
+Property Inspection form and
+requirements"
+10. New Tax Declaration (Building and Machinery),SUBMISSION,"Attach Routing Slip on the
+documents"
+10. New Tax Declaration (Building and Machinery),SUBMISSION,Provide Claiming Stub
+10. New Tax Declaration (Building and Machinery),SUBMISSION,Encode in the Tracking System
+10. New Tax Declaration (Building and Machinery),PROCESSING,The City Assessor will review and assign the request to concerned appraiser
+10. New Tax Declaration (Building and Machinery),PROCESSING,Prepare Authority to Inspect
+10. New Tax Declaration (Building and Machinery),PROCESSING,Encode in the Tracking System
+10. New Tax Declaration (Building and Machinery),PROCESSING,"(Complex) Conduct site
+inspection, as needed, and
+prepare Field Appraisal and
+Assessment Sheet (FAAS)"
+10. New Tax Declaration (Building and Machinery),PROCESSING,Update the Tracking System_0
+10. New Tax Declaration (Building and Machinery),PROCESSING,"Update data and information in
+the Tax Mapping Control Roll
+(TMCR)"
+10. New Tax Declaration (Building and Machinery),PROCESSING,Update the Tracking System_1
+10. New Tax Declaration (Building and Machinery),PROCESSING,Review and approval of FAAS
+10. New Tax Declaration (Building and Machinery),PROCESSING,Update the Tracking System_2
+10. New Tax Declaration (Building and Machinery),PROCESSING,"Encode data and information in
+the Real Property Tax
+Administration System (RPTAS)"
+10. New Tax Declaration (Building and Machinery),PROCESSING,"Print the Tax Declaration of Real
+Property"
+10. New Tax Declaration (Building and Machinery),PROCESSING,Update the Tracking System_3
+10. New Tax Declaration (Building and Machinery),PROCESSING,Review and approval of appraiser
+10. New Tax Declaration (Building and Machinery),PROCESSING,Update the Tracking System_4
+10. New Tax Declaration (Building and Machinery),PROCESSING,Review and Final Signature
+10. New Tax Declaration (Building and Machinery),PROCESSING,Update the Tracking System_5
+10. New Tax Declaration (Building and Machinery),RECEIVING,Update the Tracking System_6
+10. New Tax Declaration (Building and Machinery),RECEIVING,Release Tax Declaration of Real Property
+10. New Tax Declaration (Building and Machinery),RECEIVING,Scanning and filing of the complete documents
+11. Cancellation of Assessment Record,SUBMISSION,"Receive the Request Letter for
+Cancellation and requirements."
+11. Cancellation of Assessment Record,SUBMISSION,Provide duplicate copy of letter with stamp of receipt
+11. Cancellation of Assessment Record,SUBMISSION,Encode in the Tracking System
+11. Cancellation of Assessment Record,PROCESSING,The City Assessor will review and assign the request to concerned appraiser
+11. Cancellation of Assessment Record,PROCESSING,Prepare Authority to Inspect
+11. Cancellation of Assessment Record,PROCESSING,Attach Routing Slip
+11. Cancellation of Assessment Record,PROCESSING,Update the Tracking System
+11. Cancellation of Assessment Record,PROCESSING,(Complex) Conduct of field/ocular inspection and prepare Inspection Report/ Notice of Cancellation
+11. Cancellation of Assessment Record,PROCESSING,Update the Tracking System_0
+11. Cancellation of Assessment Record,PROCESSING,"Update data and information in
+the Tax Mapping Control Roll
+(TMCR)"
+11. Cancellation of Assessment Record,PROCESSING,Update the Tracking System_1
+11. Cancellation of Assessment Record,PROCESSING,Review and approval of Notice of Cancellation of Assessment Record
+11. Cancellation of Assessment Record,PROCESSING,Update the Tracking System_2
+11. Cancellation of Assessment Record,PROCESSING,Forward documents to Information Technology Division
+11. Cancellation of Assessment Record,PROCESSING,"Encode data and information in
+the Real Property Tax
+Administration System (RPTAS)"
+11. Cancellation of Assessment Record,PROCESSING,Print the Notice of Cancellation and Tax Declaration of Real Property
+11. Cancellation of Assessment Record,PROCESSING,Update the Tracking System_3
+11. Cancellation of Assessment Record,PROCESSING,Review and approval of appraiser
+11. Cancellation of Assessment Record,PROCESSING,Update the Tracking System_4
+11. Cancellation of Assessment Record,PROCESSING,Review and Final Signature
+11. Cancellation of Assessment Record,PROCESSING,Update the Tracking System_5
+11. Cancellation of Assessment Record,RECEIVING,Update the Tracking System_6
+11. Cancellation of Assessment Record,RECEIVING,Release Cancelled Tax Declaration
+11. Cancellation of Assessment Record,RECEIVING,Scanning and filing of the complete documents
+12. Consolidation and/or Segregation of Real Property,SUBMISSION,"Receive the Request Letter for
+Consolidation/Segregation and
+requirements"
+12. Consolidation and/or Segregation of Real Property,SUBMISSION,Provide duplicate copy of letter with stamp of receipt
+12. Consolidation and/or Segregation of Real Property,SUBMISSION,Encode in the Tracking System
+12. Consolidation and/or Segregation of Real Property,PROCESSING,The City Assessor will review and assign the request to concerned appraiser
+12. Consolidation and/or Segregation of Real Property,PROCESSING,Prepare Authority to Inspect
+12. Consolidation and/or Segregation of Real Property,PROCESSING,Attach Routing Slip
+12. Consolidation and/or Segregation of Real Property,PROCESSING,Update the Tracking System
+12. Consolidation and/or Segregation of Real Property,PROCESSING,"(Complex) Conduct site
+inspection, as needed, and
+prepare Field Appraisal and
+Assessment Sheet (FAAS)"
+12. Consolidation and/or Segregation of Real Property,PROCESSING,Update the Tracking System_0
+12. Consolidation and/or Segregation of Real Property,PROCESSING,"Update data and information in
+the Tax Mapping Control Roll
+(TMCR)"
+12. Consolidation and/or Segregation of Real Property,PROCESSING,Update the Tracking System_1
+12. Consolidation and/or Segregation of Real Property,PROCESSING,Review and approval of FAAS
+12. Consolidation and/or Segregation of Real Property,PROCESSING,Update the Tracking System_2
+12. Consolidation and/or Segregation of Real Property,PROCESSING,"Encode data and information in
+the Real Property Tax
+Administration System (RPTAS)"
+12. Consolidation and/or Segregation of Real Property,PROCESSING,Print the New Tax Declaration
+12. Consolidation and/or Segregation of Real Property,PROCESSING,Update the Tracking System_3
+12. Consolidation and/or Segregation of Real Property,PROCESSING,Review and approval of appraiser
+12. Consolidation and/or Segregation of Real Property,PROCESSING,Update the Tracking System_4
+12. Consolidation and/or Segregation of Real Property,PROCESSING,Review and Final Signature
+12. Consolidation and/or Segregation of Real Property,PROCESSING,Update the Tracking System_5
+12. Consolidation and/or Segregation of Real Property,RECEIVING,Update the Tracking System_6
+12. Consolidation and/or Segregation of Real Property,RECEIVING,Release Tax Declaration of Real Property
+12. Consolidation and/or Segregation of Real Property,RECEIVING,Scanning and filing of the complete documents
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),SUBMISSION,Receive requirements
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,The City Assessor will review and assign the request to concerned appraiser
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,Prepare Authority to Inspect
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,Attach Routing Slip
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,Encode in the Tracking System
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,"(Complex) Conduct site
+inspection, as needed, and
+prepare Field Appraisal and
+Assessment Sheet (FAAS)"
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,Update the Tracking System_0
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,"Update data and information in
+the Tax Mapping Control Roll
+(TMCR)"
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,Update the Tracking System_1
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,Review and approval of FAAS
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,Update the Tracking System_2
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,"Encode data and information in
+the Real Property Tax
+Administration System (RPTAS)"
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,Print the New Tax Declaration of Real Property
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,Update the Tracking System_3
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,Review and approval of appraiser
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,Update the Tracking System_4
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,Review and Final Signature
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),PROCESSING,Update the Tracking System_5
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),RECEIVING,Update the Tracking System_6
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),RECEIVING,Release Tax Declaration of Real Property
+13. Declaration of Undeclared/ Discovery Property (Building and Machinery),RECEIVING,Scanning and filing of the complete documents
+14. New Tax Declaration (Land) - Simple Transfer,SUBMISSION,"Receive the Request Letter for
+Consolidation/Segregation and
+requirements"
+14. New Tax Declaration (Land) - Simple Transfer,SUBMISSION,"Attach Routing Slip on the
+documents"
+14. New Tax Declaration (Land) - Simple Transfer,SUBMISSION,Provide Claiming Stub
+14. New Tax Declaration (Land) - Simple Transfer,SUBMISSION,Encode in the Tracking System
+14. New Tax Declaration (Land) - Simple Transfer,PROCESSING,The City Assessor will review the authenticity of the submitted Certificate Authorizing Registration (eCAR) and approve documents
+14. New Tax Declaration (Land) - Simple Transfer,PROCESSING,Update the Tracking System
+14. New Tax Declaration (Land) - Simple Transfer,PROCESSING,Review and approval of appraisers
+14. New Tax Declaration (Land) - Simple Transfer,PROCESSING,Update the Tracking System_0
+14. New Tax Declaration (Land) - Simple Transfer,PROCESSING,"Update data and information in
+the Tax Mapping Control Roll
+(TMCR)"
+14. New Tax Declaration (Land) - Simple Transfer,PROCESSING,Update the Tracking System_1
+14. New Tax Declaration (Land) - Simple Transfer,PROCESSING,"Encode data and information in
+the Real Property Tax
+Administration System (RPTAS)"
+14. New Tax Declaration (Land) - Simple Transfer,PROCESSING,Print the New Tax Declaration of Real Property
+14. New Tax Declaration (Land) - Simple Transfer,PROCESSING,Update the Tracking System_3
+14. New Tax Declaration (Land) - Simple Transfer,PROCESSING,Review and approval of appraiser
+14. New Tax Declaration (Land) - Simple Transfer,PROCESSING,Update the Tracking System_4
+14. New Tax Declaration (Land) - Simple Transfer,PROCESSING,Review and Final Signature
+14. New Tax Declaration (Land) - Simple Transfer,PROCESSING,Update the Tracking System_5
+14. New Tax Declaration (Land) - Simple Transfer,RECEIVING,Update the Tracking System_6
+14. New Tax Declaration (Land) - Simple Transfer,RECEIVING,Release Tax Declaration
+14. New Tax Declaration (Land) - Simple Transfer,RECEIVING,Scanning and filing of the complete documents
+15. Reclassification/ Reassessment of Real Property,SUBMISSION,"Receive the Request Letter for
+Reclassification/ Reassessment of Real Property"
+15. Reclassification/ Reassessment of Real Property,SUBMISSION,Provide duplicate copy of letter with stamp of receipt
+15. Reclassification/ Reassessment of Real Property,SUBMISSION,Encode in the Tracking System
+15. Reclassification/ Reassessment of Real Property,PROCESSING,The City Assessor will review and assign the request to concerned appraiser
+15. Reclassification/ Reassessment of Real Property,PROCESSING,Prepare Authority to Inspect
+15. Reclassification/ Reassessment of Real Property,PROCESSING,Attach Routing Slip
+15. Reclassification/ Reassessment of Real Property,PROCESSING,Update the Tracking System
+15. Reclassification/ Reassessment of Real Property,PROCESSING,"(Complex) Conduct site
+inspection, as needed, and
+prepare Field Appraisal and
+Assessment Sheet (FAAS)"
+15. Reclassification/ Reassessment of Real Property,PROCESSING,Update the Tracking System_0
+15. Reclassification/ Reassessment of Real Property,PROCESSING,"Update data and information in
+the Tax Mapping Control Roll
+(TMCR)"
+15. Reclassification/ Reassessment of Real Property,PROCESSING,Update the Tracking System_1
+15. Reclassification/ Reassessment of Real Property,PROCESSING,Review and approval of reclassification/ reassessment
+15. Reclassification/ Reassessment of Real Property,PROCESSING,Update the Tracking System_2
+15. Reclassification/ Reassessment of Real Property,PROCESSING,"Encode data and information in
+the Real Property Tax
+Administration System (RPTAS)"
+15. Reclassification/ Reassessment of Real Property,PROCESSING,Print the New Tax Declaration
+15. Reclassification/ Reassessment of Real Property,PROCESSING,Update the Tracking System_3
+15. Reclassification/ Reassessment of Real Property,PROCESSING,Review and approval of appraiser
+15. Reclassification/ Reassessment of Real Property,PROCESSING,Update the Tracking System_4
+15. Reclassification/ Reassessment of Real Property,PROCESSING,Review and Final Signature
+15. Reclassification/ Reassessment of Real Property,PROCESSING,Update the Tracking System_5
+15. Reclassification/ Reassessment of Real Property,RECEIVING,Update the Tracking System_6
+15. Reclassification/ Reassessment of Real Property,RECEIVING,Release New Tax Declaration
+15. Reclassification/ Reassessment of Real Property,RECEIVING,Scanning and filing of the complete documents
+16. Segregation from National Housing Authority (NHA),SUBMISSION,"Receive the Request for Real
+Property Inspection form and
+requirements"
+16. Segregation from National Housing Authority (NHA),SUBMISSION,"Attach Routing Slip on the
+documents"
+16. Segregation from National Housing Authority (NHA),SUBMISSION,Provide Claiming Stub
+16. Segregation from National Housing Authority (NHA),SUBMISSION,Encode in the Tracking System
+16. Segregation from National Housing Authority (NHA),PROCESSING,The City Assessor will review and assign the request to concerned appraiser
+16. Segregation from National Housing Authority (NHA),PROCESSING,Prepare Authority to Inspect
+16. Segregation from National Housing Authority (NHA),PROCESSING,Encode in the Tracking System
+16. Segregation from National Housing Authority (NHA),PROCESSING,"(Complex) Conduct site
+inspection, as needed, and
+prepare Field Appraisal and
+Assessment Sheet (FAAS)"
+16. Segregation from National Housing Authority (NHA),PROCESSING,Update the Tracking System_0
+16. Segregation from National Housing Authority (NHA),PROCESSING,"Update data and information in
+the Tax Mapping Control Roll
+(TMCR)"
+16. Segregation from National Housing Authority (NHA),PROCESSING,Update the Tracking System_1
+16. Segregation from National Housing Authority (NHA),PROCESSING,Review and approval of FAAS
+16. Segregation from National Housing Authority (NHA),PROCESSING,Update the Tracking System_2
+16. Segregation from National Housing Authority (NHA),PROCESSING,"Encode data and information in
+the Real Property Tax
+Administration System (RPTAS)"
+16. Segregation from National Housing Authority (NHA),PROCESSING,"Print the Tax Declaration of Real
+Property"
+16. Segregation from National Housing Authority (NHA),PROCESSING,Update the Tracking System_3
+16. Segregation from National Housing Authority (NHA),PROCESSING,Review and approval of appraiser
+16. Segregation from National Housing Authority (NHA),PROCESSING,Update the Tracking System_4
+16. Segregation from National Housing Authority (NHA),PROCESSING,Review and Final Signature
+16. Segregation from National Housing Authority (NHA),PROCESSING,Update the Tracking System_5
+16. Segregation from National Housing Authority (NHA),RECEIVING,Update the Tracking System_6
+16. Segregation from National Housing Authority (NHA),RECEIVING,Release Tax Declaration of Real Property
+16. Segregation from National Housing Authority (NHA),RECEIVING,Scanning and filing of the complete documents
