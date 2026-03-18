@@ -129,7 +129,7 @@ async function seedRolesAndPersonnel() {
   });
 
   console.log('✅ Roles and personnel seeded');
-  return { appraiserPersonnel, assessorPersonnel, staffPersonnel, appraiserUserAccount, assessorUserAccount };
+  return { appraiserPersonnel, assessorPersonnel, staffPersonnel, appraiserUserAccount };
 }
 
 async function seedPropertyOwnersAndProperties() {
@@ -277,6 +277,18 @@ async function seedService11Requests(
     },
   });
 
+  // Create parent TD (original active assessment)
+  const tdParent11 = await prisma.taxDeclaration.create({
+    data: {
+      propertyId: property.id,
+      tdNumber: '2024-NF-ORIGINAL-001',
+      assessedValue: new Prisma.Decimal('800000'),
+      status: 'ACTIVE',
+      createdById: assessorPersonnel.id,
+      createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000), // Much older
+    },
+  });
+
   // ─────────────────────────────────────────────────────────────────
   // REQUEST 11-A: Cancellation request at PROCESSING stage
   // ─────────────────────────────────────────────────────────────────
@@ -414,6 +426,17 @@ async function seedService11Requests(
     },
   });
 
+  // Link lineage: original TD → cancelled TD (amendment)
+  await prisma.tdLineage.create({
+    data: {
+      parentTdId: tdParent11.id,
+      childTdId: td11b.id,
+      lineageType: 'CANCELLATION',
+      createdById: assessorPersonnel.id,
+      createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+    },
+  });
+
   // Final document output
   await prisma.documentOutput.create({
     data: {
@@ -429,7 +452,7 @@ async function seedService11Requests(
   await prisma.transactionLog.create({
     data: {
       requestId: sr11b.id,
-      actorId: appraiserUserAccount.id || uuidv4(), // Will use appraiser's user account if available
+      actorId: appraiserUserAccount.id,
       actionPerformed: 'FAAS_PREPARED',
       fromStatus: 'INSPECTION_SCHEDULED',
       toStatus: 'FAAS_PREPARED',
@@ -469,6 +492,29 @@ async function seedService12Requests(
       representedOwnerId: owner.id,
       authDocumentType: 'Secretary Certificate',
       authDocumentReference: 'SC-2024-001',
+    },
+  });
+
+  // Create parent TDs for the source properties (pre-consolidation state)
+  const tdParent2a = await prisma.taxDeclaration.create({
+    data: {
+      propertyId: property2a.id,
+      tdNumber: '2024-AG-ORIGINAL-001',
+      assessedValue: new Prisma.Decimal('3250000'),
+      status: 'ACTIVE',
+      createdById: assessorPersonnel.id,
+      createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000), // Much older
+    },
+  });
+
+  const tdParent2b = await prisma.taxDeclaration.create({
+    data: {
+      propertyId: property2b.id,
+      tdNumber: '2024-AG-ORIGINAL-002',
+      assessedValue: new Prisma.Decimal('3250000'),
+      status: 'ACTIVE',
+      createdById: assessorPersonnel.id,
+      createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000), // Much older
     },
   });
 
@@ -623,13 +669,34 @@ async function seedService12Requests(
     },
   });
 
-  // Tax Declaration (consolidated)
+  // Tax Declaration (consolidated from the two parents)
   const td12b = await prisma.taxDeclaration.create({
     data: {
       propertyId: property2a.id, // Link to parent/consolidated property
       tdNumber: '2024-AG-CONS-MERGED-001',
       assessedValue: new Prisma.Decimal('6500000'),
       status: 'CONSOLIDATED',
+      createdById: assessorPersonnel.id,
+      createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
+    },
+  });
+
+  // Link lineage: old TDs → new consolidated TD
+  await prisma.tdLineage.create({
+    data: {
+      parentTdId: tdParent2a.id,
+      childTdId: td12b.id,
+      lineageType: 'CONSOLIDATION_SOURCE',
+      createdById: assessorPersonnel.id,
+      createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
+    },
+  });
+
+  await prisma.tdLineage.create({
+    data: {
+      parentTdId: tdParent2b.id,
+      childTdId: td12b.id,
+      lineageType: 'CONSOLIDATION_SOURCE',
       createdById: assessorPersonnel.id,
       createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
     },
@@ -712,8 +779,14 @@ async function main() {
     console.log('  • 2 ServiceTypes (11 & 12)');
     console.log('  • 4 TaxDeclarationRequests at various stages');
     console.log('  • 4 FAAS Records (appraisals)');
-    console.log('  • 2 Tax Declarations + 1 Tax Map');
+    console.log('  • 4 Tax Declarations (2 original + 2 new/cancelled)');
+    console.log('  • 2 TdLineage records (cancellation + consolidation genealogy)');
+    console.log('  • 1 Tax Map');
     console.log('  • Document uploads & outputs');
+    console.log('\n🧬 Lineage:');
+    console.log('  • Service 11: Original TD → Cancelled TD (CANCELLATION)');
+    console.log('  • Service 12: TD(Property A) → Consolidated TD (CONSOLIDATION_SOURCE)');
+    console.log('  •              TD(Property B) → Consolidated TD (CONSOLIDATION_SOURCE)');
     console.log('\n🔐 Test Login Credentials:');
     console.log('  • Appraiser: appraiser.santos@casad.gov.ph');
     console.log('  • Assessor: assessor.reyes@casad.gov.ph\n');
