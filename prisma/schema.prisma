@@ -1,7 +1,7 @@
 generator client {
-  provider        = "prisma-client"
-  output          = "../src/generated/prisma"
-  moduleFormat    = "cjs"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
 }
 
 datasource db {
@@ -60,6 +60,15 @@ enum TaxDeclarationStatus {
   CANCELLED
 }
 
+/// Inspection lifecycle for field appraisals.
+enum InspectionStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+}
+
 /// Payment lifecycle.
 enum PaymentStatus {
   ORDER_ISSUED
@@ -100,13 +109,13 @@ enum UserType {
 ///
 /// request_type values: 'certification' | 'tax_declaration'
 model ServiceRequest {
-  id             String   @id @db.Uuid
+  id             String      @id @db.Uuid
   /// Global unique tracking number — moved here from child tables so any
   /// request can be looked up without knowing its type first.
-  trackingNumber String   @unique @map("tracking_number") @db.VarChar(80)
+  trackingNumber String      @unique @map("tracking_number") @db.VarChar(80)
   /// Discriminator — tells consumers which child table to join for full data.
   requestType    RequestType @map("request_type")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz
 
   certificationRequest  CertificationRequest?
   taxDeclarationRequest TaxDeclarationRequest?
@@ -171,6 +180,7 @@ model Personnel {
   tdLineageUpdated       TdLineage[]             @relation("LineageUpdatedBy")
   transactionLogs        TransactionLog[]
   notifications          Notification[]
+  propertyInspections    PropertyInspection[]
 
   @@index([roleId], map: "idx_personnel_role")
   @@map("personnel")
@@ -270,23 +280,81 @@ model Requestor {
 // ---------------------------------------------------------------------------
 
 model Property {
-  id           BigInt    @id @default(autoincrement())
-  ownerId      BigInt    @map("owner_id")
-  barangay     String?   @db.VarChar(100)
-  parcelNumber String    @map("parcel_number") @db.VarChar(50)
-  propertyType String    @map("property_type") @db.VarChar(50)
-  lotAreaSqm   Decimal?  @map("lot_area_sqm") @db.Decimal(12, 2)
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
+  id                BigInt    @id @default(autoincrement())
+  ownerId           BigInt    @map("owner_id")
+  /// Property Identification Number — the canonical LGU-assigned PIN.
+  pin               String?   @unique @db.VarChar(30)
+  propertyType      String    @map("property_type") @db.VarChar(50)
+  /// classification values: 'Residential' | 'Agricultural' | 'Commercial' | 'Industrial' | 'Mineral' | 'Timberland' | 'Special'
+  classification    String?   @db.VarChar(50)
+  subClassification String?   @map("sub_classification") @db.VarChar(80)
+  /// Actual use may differ from classification (e.g. classified Residential, used Commercial).
+  actualUse         String?   @map("actual_use") @db.VarChar(80)
+  /// taxability values: 'Taxable' | 'Exempt'
+  taxability        String?   @db.VarChar(20)
+  /// Street address / location description.
+  streetAddress     String?   @map("street_address")
+  barangay          String?   @db.VarChar(100)
+  municipality      String?   @db.VarChar(100)
+  province          String?   @db.VarChar(100)
+  /// Metes-and-bounds or text boundary description.
+  boundaries        String?
+  parcelNumber      String?   @map("parcel_number") @db.VarChar(50)
+  surveyNumber      String?   @map("survey_number") @db.VarChar(50)
+  lotNumber         String?   @map("lot_number") @db.VarChar(50)
+  blockNumber       String?   @map("block_number") @db.VarChar(50)
+  /// OCT / TCT / CLOA / CCT number.
+  titleNumber       String?   @map("title_number") @db.VarChar(100)
+  lotAreaSqm        Decimal?  @map("lot_area_sqm") @db.Decimal(12, 2)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
 
-  owner             PropertyOwner     @relation(fields: [ownerId], references: [id])
+  owner             PropertyOwner         @relation(fields: [ownerId], references: [id])
   taxDeclarations   TaxDeclaration[]
   taxMaps           TaxMap[]
   requestProperties RequestProperty[]
+  improvements      PropertyImprovement[]
+  stakeholders      PropertyStakeholder[]
 
   @@index([ownerId], map: "idx_property_owner")
+  @@index([pin], map: "idx_property_pin")
   @@map("property")
+}
+
+/// Buildings, machinery, and other structures on a property.
+/// A single property may have multiple improvements of different kinds.
+model PropertyImprovement {
+  id                BigInt    @id @default(autoincrement())
+  propertyId        BigInt    @map("property_id")
+  /// improvementType values: 'Building' | 'Machinery' | 'OtherImprovement'
+  improvementType   String    @map("improvement_type") @db.VarChar(30)
+  description       String?   @db.VarChar(255)
+  /// For buildings: structural type (e.g. 'Type I' – 'Type V').
+  structuralType    String?   @map("structural_type") @db.VarChar(50)
+  actualUse         String?   @map("actual_use") @db.VarChar(80)
+  floorAreaSqm      Decimal?  @map("floor_area_sqm") @db.Decimal(12, 2)
+  numberOfFloors    Int?      @map("number_of_floors") @db.SmallInt
+  yearBuilt         Int?      @map("year_built") @db.SmallInt
+  yearAcquired      Int?      @map("year_acquired") @db.SmallInt
+  /// Replacement cost or acquisition cost, pre-depreciation.
+  costAmount        Decimal?  @map("cost_amount") @db.Decimal(15, 2)
+  depreciationRate  Decimal?  @map("depreciation_rate") @db.Decimal(5, 4)
+  depreciatedValue  Decimal?  @map("depreciated_value") @db.Decimal(15, 2)
+  marketValue       Decimal?  @map("market_value") @db.Decimal(15, 2)
+  assessedValue     Decimal?  @map("assessed_value") @db.Decimal(15, 2)
+  /// For machinery: make, model, serial number.
+  machineryMake     String?   @map("machinery_make") @db.VarChar(100)
+  machineryModel    String?   @map("machinery_model") @db.VarChar(100)
+  machinerySerialNo String?   @map("machinery_serial_no") @db.VarChar(100)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
+
+  property Property @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId], map: "idx_improvement_property")
+  @@map("property_improvement")
 }
 
 /// Links a request to one or more subject properties.
@@ -304,6 +372,31 @@ model RequestProperty {
   @@index([propertyId], map: "idx_req_property_prop")
   @@index([requestId], map: "idx_req_property_request")
   @@map("request_property")
+}
+
+/// Administrators and beneficial users of a property — separate from the declared owner.
+/// The RPIS data-sharing spec requires their names and TINs alongside the owner's TIN.
+/// stakeholderType values: 'Administrator' | 'BeneficialUser'
+model PropertyStakeholder {
+  id              BigInt    @id @default(autoincrement())
+  propertyId      BigInt    @map("property_id")
+  stakeholderType String    @map("stakeholder_type") @db.VarChar(20)
+  firstName       String?   @map("first_name") @db.VarChar(80)
+  lastName        String?   @map("last_name") @db.VarChar(80)
+  middleName      String?   @map("middle_name") @db.VarChar(80)
+  companyName     String?   @map("company_name") @db.VarChar(150)
+  tin             String?   @db.VarChar(30)
+  contactNumber   String?   @map("contact_number") @db.VarChar(20)
+  email           String?   @db.VarChar(100)
+  address         String?
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
+
+  property Property @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId], map: "idx_stakeholder_property")
+  @@map("property_stakeholder")
 }
 
 // ---------------------------------------------------------------------------
@@ -528,8 +621,37 @@ model FaasRecord {
   createdBy  Personnel?             @relation("FaasCreatedBy", fields: [createdById], references: [id])
   updatedBy  Personnel?             @relation("FaasUpdatedBy", fields: [updatedById], references: [id])
 
+  inspection PropertyInspection?
+
   @@index([createdById], map: "idx_faas_record_created_by")
   @@map("faas_record")
+}
+
+model PropertyInspection {
+  id                   BigInt           @id @default(autoincrement())
+  faasRecordId         BigInt           @unique @map("faas_record_id")
+  inspectorId          BigInt?          @map("inspector_id")
+  /// Authority-to-Inspect document number, mirroring the field on TaxDeclarationRequest.
+  authorityToInspectNo String?          @map("authority_to_inspect_no") @db.VarChar(50)
+  status               InspectionStatus @default(SCHEDULED)
+  scheduledDate        DateTime?        @map("scheduled_date") @db.Date
+  scheduledTimeStart   DateTime?        @map("scheduled_time_start") @db.Timetz
+  scheduledTimeEnd     DateTime?        @map("scheduled_time_end") @db.Timetz
+  actualDate           DateTime?        @map("actual_date") @db.Date
+  actualTimeStart      DateTime?        @map("actual_time_start") @db.Timetz
+  actualTimeEnd        DateTime?        @map("actual_time_end") @db.Timetz
+  /// Reason for rescheduling or cancellation, if applicable.
+  cancellationReason   String?          @map("cancellation_reason")
+  remarks              String?
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  faasRecord FaasRecord @relation(fields: [faasRecordId], references: [id], onDelete: Cascade)
+  inspector  Personnel? @relation(fields: [inspectorId], references: [id])
+
+  @@index([inspectorId], map: "idx_inspection_inspector")
+  @@index([scheduledDate], map: "idx_inspection_date")
+  @@map("property_inspection")
 }
 
 // ---------------------------------------------------------------------------
