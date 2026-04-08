@@ -351,7 +351,9 @@ model PropertyImprovement {
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
 
-  property Property @relation(fields: [propertyId], references: [id])
+  property     Property    @relation(fields: [propertyId], references: [id])
+  refSmvRate   RefSmvRate? @relation(fields: [refSmvRateId], references: [id])
+  refSmvRateId BigInt?
 
   @@index([propertyId], map: "idx_improvement_property")
   @@map("property_improvement")
@@ -478,6 +480,43 @@ model CertificationRequest {
 // ---------------------------------------------------------------------------
 // TAX DECLARATION REQUEST  (services 10–16)
 // ---------------------------------------------------------------------------
+
+enum SmvPropertyKind {
+  LAND
+  BUILDING
+}
+
+enum BuildingConstructionType {
+  TYPE_I // Light materials
+  TYPE_II // Mixed/wood frame
+  TYPE_III // Masonry/concrete
+  TYPE_IV // Steel frame
+  TYPE_V // Reinforced concrete / fire-resistive
+}
+
+model RefSmvRate {
+  id               BigInt                    @id @default(autoincrement())
+  ordinanceNo      String                    @map("ordinance_no") @db.VarChar(80)
+  propertyKind     SmvPropertyKind           @map("property_kind")
+  // For LAND rows: e.g. 'R1', 'C2', 'A1'
+  classCode        String?                   @map("class_code") @db.VarChar(20)
+  // For BUILDING rows: TYPE_I through TYPE_V
+  constructionType BuildingConstructionType? @map("construction_type")
+  baseUnitValue    Decimal                   @map("base_unit_value") @db.Decimal(15, 2)
+  unitOfMeasure    String                    @map("unit_of_measure") @db.VarChar(20)
+  effectiveFrom    DateTime                  @map("effective_from") @db.Date
+  effectiveTo      DateTime?                 @map("effective_to") @db.Date
+  isCurrent        Boolean                   @default(false) @map("is_current")
+  createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz
+
+  taxDeclarations TaxDeclaration[]
+  improvements    PropertyImprovement[]
+
+  @@index([propertyKind, classCode], map: "idx_smv_land_class")
+  @@index([propertyKind, constructionType], map: "idx_smv_building_type")
+  @@index([isCurrent], map: "idx_smv_current")
+  @@map("ref_smv_rate")
+}
 
 /// id is NOT self-generated — it is supplied by the parent service_request row.
 /// tracking_number has moved to service_request.
@@ -675,6 +714,8 @@ model TaxDeclaration {
   documentOutputs DocumentOutput[]
   parentLineages  TdLineage[]      @relation("ParentTd")
   childLineages   TdLineage[]      @relation("ChildTd")
+  refSmvRate      RefSmvRate?      @relation(fields: [refSmvRateId], references: [id])
+  refSmvRateId    BigInt?
 
   @@index([propertyId], map: "idx_td_property")
   @@index([createdById], map: "idx_tax_declaration_created_by")
