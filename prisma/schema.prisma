@@ -36,6 +36,12 @@ enum RequestType {
   TAX_DECLARATION
 }
 
+enum TdRecordStatus {
+  ACTIVE
+  SUPERSEDED
+  CANCELLED
+}
+
 /// Lifecycle status for tax declaration requests (services 10–16).
 enum TaxDeclarationStatus {
   SUBMITTED
@@ -650,7 +656,8 @@ model FaasRecord {
   createdBy  Personnel?             @relation("FaasCreatedBy", fields: [createdById], references: [id])
   updatedBy  Personnel?             @relation("FaasUpdatedBy", fields: [updatedById], references: [id])
 
-  inspection PropertyInspection?
+  inspection      PropertyInspection?
+  taxDeclarations TaxDeclaration[]
 
   @@index([createdById], map: "idx_faas_record_created_by")
   @@map("faas_record")
@@ -688,27 +695,35 @@ model PropertyInspection {
 // ---------------------------------------------------------------------------
 
 model TaxDeclaration {
-  id            BigInt   @id @default(autoincrement())
-  propertyId    BigInt   @map("property_id")
-  tdNumber      String   @map("td_number") @db.VarChar(50)
-  assessedValue Decimal? @map("assessed_value") @db.Decimal(15, 2)
-  status        String   @db.VarChar(30)
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
-  createdById   BigInt?  @map("created_by")
-  updatedById   BigInt?  @map("updated_by")
+  id                BigInt         @id @default(autoincrement())
+  propertyId        BigInt         @map("property_id")
+  smvId             BigInt?        @map("smv_id")
+  faasRecordId      BigInt?        @unique @map("faas_record_id")
+  tdNumber          String         @map("td_number") @db.VarChar(50)
+  // Classification fields moved here from Property
+  classification    String?        @db.VarChar(50)
+  subClassification String?        @map("sub_classification") @db.VarChar(80)
+  actualUseCode     String?        @map("actual_use_code") @db.VarChar(80)
+  declaredArea      Decimal?       @map("declared_area") @db.Decimal(12, 2)
+  assessmentLevel   Decimal?       @map("assessment_level") @db.Decimal(5, 4)
+  marketValue       Decimal?       @map("market_value") @db.Decimal(15, 2)
+  assessedValue     Decimal?       @map("assessed_value") @db.Decimal(15, 2)
+  status            TdRecordStatus @default(ACTIVE)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  createdById       BigInt?        @map("created_by")
+  updatedById       BigInt?        @map("updated_by")
 
   property        Property         @relation(fields: [propertyId], references: [id])
+  smvRate         RefSmvRate?      @relation(fields: [refSmvRateId], references: [id])
+  faasRecord      FaasRecord?      @relation(fields: [faasRecordId], references: [id])
   createdBy       Personnel?       @relation("TdCreatedBy", fields: [createdById], references: [id])
   updatedBy       Personnel?       @relation("TdUpdatedBy", fields: [updatedById], references: [id])
   documentOutputs DocumentOutput[]
   parentLineages  TdLineage[]      @relation("ParentTd")
   childLineages   TdLineage[]      @relation("ChildTd")
-  refSmvRate      RefSmvRate?      @relation(fields: [refSmvRateId], references: [id])
   refSmvRateId    BigInt?
 
-  @@index([propertyId], map: "idx_td_property")
-  @@index([createdById], map: "idx_tax_declaration_created_by")
   @@map("tax_declaration")
 }
 
