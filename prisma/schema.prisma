@@ -12,6 +12,19 @@ datasource db {
 // ENUMS
 // ---------------------------------------------------------------------------
 
+enum SmvPropertyKind {
+  LAND
+  BUILDING
+}
+
+enum BuildingConstructionType {
+  TYPE_I // Light materials
+  TYPE_II // Mixed/wood frame
+  TYPE_III // Masonry/concrete
+  TYPE_IV // Steel frame
+  TYPE_V // Reinforced concrete / fire-resistive
+}
+
 /// Lifecycle status for certification requests (services 1–9).
 enum CertificationWorkflowStatus {
   PENDING_SUBMISSION
@@ -307,13 +320,12 @@ model Property {
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
 
-  owner             PropertyOwner         @relation(fields: [propertyOwnerId], references: [id])
+  owner             PropertyOwner         @relation(fields: [ownerId], references: [id])
   taxDeclarations   TaxDeclaration[]
   taxMaps           TaxMap[]
   requestProperties RequestProperty[]
   improvements      PropertyImprovement[]
   stakeholders      PropertyStakeholder[]
-  propertyOwnerId   BigInt
 
   @@map("property")
 }
@@ -351,10 +363,9 @@ model PropertyImprovement {
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
 
-  property     Property        @relation(fields: [propertyId], references: [id])
-  taxDecl      TaxDeclaration? @relation(fields: [tdId], references: [id])
-  refSmvRate   RefSmvRate?     @relation(fields: [refSmvRateId], references: [id])
-  refSmvRateId BigInt?
+  property Property        @relation(fields: [propertyId], references: [id])
+  taxDecl  TaxDeclaration? @relation(fields: [tdId], references: [id])
+  smvRate  RefSmvRate?     @relation(fields: [smvId], references: [id])
 
   @@index([propertyId], map: "idx_improvement_property")
   @@map("property_improvement")
@@ -481,19 +492,6 @@ model CertificationRequest {
 // ---------------------------------------------------------------------------
 // TAX DECLARATION REQUEST  (services 10–16)
 // ---------------------------------------------------------------------------
-
-enum SmvPropertyKind {
-  LAND
-  BUILDING
-}
-
-enum BuildingConstructionType {
-  TYPE_I // Light materials
-  TYPE_II // Mixed/wood frame
-  TYPE_III // Masonry/concrete
-  TYPE_IV // Steel frame
-  TYPE_V // Reinforced concrete / fire-resistive
-}
 
 model RefSmvRate {
   id               BigInt                    @id @default(autoincrement())
@@ -661,8 +659,8 @@ model FaasRecord {
   createdBy  Personnel?             @relation("FaasCreatedBy", fields: [createdById], references: [id])
   updatedBy  Personnel?             @relation("FaasUpdatedBy", fields: [updatedById], references: [id])
 
-  inspection      PropertyInspection?
-  taxDeclarations TaxDeclaration[]
+  inspection     PropertyInspection?
+  taxDeclaration TaxDeclaration[]
 
   @@index([createdById], map: "idx_faas_record_created_by")
   @@map("faas_record")
@@ -720,16 +718,19 @@ model TaxDeclaration {
   updatedById       BigInt?              @map("updated_by")
 
   property             Property              @relation(fields: [propertyId], references: [id])
-  smvRate              RefSmvRate?           @relation(fields: [refSmvRateId], references: [id])
+  smvRate              RefSmvRate?           @relation(fields: [smvId], references: [id])
   faasRecord           FaasRecord?           @relation(fields: [faasRecordId], references: [id])
   createdBy            Personnel?            @relation("TdCreatedBy", fields: [createdById], references: [id])
   updatedBy            Personnel?            @relation("TdUpdatedBy", fields: [updatedById], references: [id])
   documentOutputs      DocumentOutput[]
   parentLineages       TdLineage[]           @relation("ParentTd")
   childLineages        TdLineage[]           @relation("ChildTd")
-  refSmvRateId         BigInt?
   propertyImprovements PropertyImprovement[]
 
+  @@index([propertyId], map: "idx_td_property")
+  @@index([smvId], map: "idx_td_smv")
+  @@index([faasRecordId], map: "idx_td_faas")
+  @@index([status], map: "idx_td_status")
   @@map("tax_declaration")
 }
 
