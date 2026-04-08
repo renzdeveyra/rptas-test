@@ -280,45 +280,35 @@ model Requestor {
 // ---------------------------------------------------------------------------
 
 model Property {
-  id                BigInt    @id @default(autoincrement())
-  ownerId           BigInt    @map("owner_id")
-  /// Property Identification Number — the canonical LGU-assigned PIN.
-  pin               String?   @unique @db.VarChar(30)
-  propertyType      String    @map("property_type") @db.VarChar(50)
-  /// classification values: 'Residential' | 'Agricultural' | 'Commercial' | 'Industrial' | 'Mineral' | 'Timberland' | 'Special'
-  classification    String?   @db.VarChar(50)
-  subClassification String?   @map("sub_classification") @db.VarChar(80)
-  /// Actual use may differ from classification (e.g. classified Residential, used Commercial).
-  actualUse         String?   @map("actual_use") @db.VarChar(80)
-  /// taxability values: 'Taxable' | 'Exempt'
-  taxability        String?   @db.VarChar(20)
-  /// Street address / location description.
-  streetAddress     String?   @map("street_address")
-  barangay          String?   @db.VarChar(100)
-  municipality      String?   @db.VarChar(100)
-  province          String?   @db.VarChar(100)
-  /// Metes-and-bounds or text boundary description.
-  boundaries        String?
-  parcelNumber      String?   @map("parcel_number") @db.VarChar(50)
-  surveyNumber      String?   @map("survey_number") @db.VarChar(50)
-  lotNumber         String?   @map("lot_number") @db.VarChar(50)
-  blockNumber       String?   @map("block_number") @db.VarChar(50)
-  /// OCT / TCT / CLOA / CCT number.
-  titleNumber       String?   @map("title_number") @db.VarChar(100)
-  lotAreaSqm        Decimal?  @map("lot_area_sqm") @db.Decimal(12, 2)
-  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
+  id            BigInt    @id @default(autoincrement())
+  ownerId       BigInt    @map("owner_id")
+  pin           String?   @unique @db.VarChar(30)
+  propertyType  String    @map("property_type") @db.VarChar(50)
+  // classification, subClassification, actualUse removed — they live on TaxDeclaration
+  taxability    String?   @db.VarChar(20)
+  streetAddress String?   @map("street_address")
+  barangay      String?   @db.VarChar(100)
+  municipality  String?   @db.VarChar(100)
+  province      String?   @db.VarChar(100)
+  boundaries    String?
+  parcelNumber  String?   @map("parcel_number") @db.VarChar(50)
+  surveyNumber  String?   @map("survey_number") @db.VarChar(50)
+  lotNumber     String?   @map("lot_number") @db.VarChar(50)
+  blockNumber   String?   @map("block_number") @db.VarChar(50)
+  titleNumber   String?   @map("title_number") @db.VarChar(100)
+  lotAreaSqm    Decimal?  @map("lot_area_sqm") @db.Decimal(12, 2)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
 
-  owner             PropertyOwner         @relation(fields: [ownerId], references: [id])
+  owner             PropertyOwner         @relation(fields: [propertyOwnerId], references: [id])
   taxDeclarations   TaxDeclaration[]
   taxMaps           TaxMap[]
   requestProperties RequestProperty[]
   improvements      PropertyImprovement[]
   stakeholders      PropertyStakeholder[]
+  propertyOwnerId   BigInt
 
-  @@index([ownerId], map: "idx_property_owner")
-  @@index([pin], map: "idx_property_pin")
   @@map("property")
 }
 
