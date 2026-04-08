@@ -13,7 +13,7 @@ datasource db {
 // ---------------------------------------------------------------------------
 
 /// Lifecycle status for certification requests (services 1–9).
-enum CertificationStatus {
+enum CertificationWorkflowStatus {
   PENDING_SUBMISSION
   DOCUMENTS_RECEIVED
   RECORD_VERIFICATION
@@ -36,14 +36,14 @@ enum RequestType {
   TAX_DECLARATION
 }
 
-enum TdRecordStatus {
+enum TaxDeclarationStatus {
   ACTIVE
   SUPERSEDED
   CANCELLED
 }
 
 /// Lifecycle status for tax declaration requests (services 10–16).
-enum TaxDeclarationStatus {
+enum TaxDeclarationWorkflowStatus {
   SUBMITTED
   ROUTING_SLIP_ATTACHED
   CLAIMING_STUB_ISSUED
@@ -321,8 +321,12 @@ model Property {
 /// Buildings, machinery, and other structures on a property.
 /// A single property may have multiple improvements of different kinds.
 model PropertyImprovement {
-  id                BigInt    @id @default(autoincrement())
-  propertyId        BigInt    @map("property_id")
+  id         BigInt @id @default(autoincrement())
+  propertyId BigInt @map("property_id")
+
+  tdId  BigInt? @map("td_id") // legal/taxation relationship — add
+  smvId BigInt? @map("smv_id") // null for machinery; FK to building SMV
+
   /// improvementType values: 'Building' | 'Machinery' | 'OtherImprovement'
   improvementType   String    @map("improvement_type") @db.VarChar(30)
   description       String?   @db.VarChar(255)
@@ -347,8 +351,9 @@ model PropertyImprovement {
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
 
-  property     Property    @relation(fields: [propertyId], references: [id])
-  refSmvRate   RefSmvRate? @relation(fields: [refSmvRateId], references: [id])
+  property     Property        @relation(fields: [propertyId], references: [id])
+  taxDecl      TaxDeclaration? @relation(fields: [tdId], references: [id])
+  refSmvRate   RefSmvRate?     @relation(fields: [refSmvRateId], references: [id])
   refSmvRateId BigInt?
 
   @@index([propertyId], map: "idx_improvement_property")
@@ -444,18 +449,18 @@ model ServiceFee {
 /// representative_id dropped — use requestor.is_representative instead.
 model CertificationRequest {
   /// Shares its PK with service_request — supplied, not generated.
-  id                String              @id @db.Uuid
-  serviceTypeId     BigInt              @map("service_type_id")
+  id                String                      @id @db.Uuid
+  serviceTypeId     BigInt                      @map("service_type_id")
   /// Denormalised display label alongside service_type_id.
-  certificationType String              @map("certification_type") @db.VarChar(150)
-  status            CertificationStatus @default(PENDING_SUBMISSION)
-  clientId          BigInt              @map("client_id")
-  requestorId       BigInt?             @map("requestor_id")
-  assignedStaffId   BigInt?             @map("assigned_staff_id")
-  tctNumber         String?             @map("tct_number") @db.VarChar(100)
-  issuedAt          DateTime?           @map("issued_at") @db.Timestamptz
-  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+  certificationType String                      @map("certification_type") @db.VarChar(150)
+  status            CertificationWorkflowStatus @default(PENDING_SUBMISSION)
+  clientId          BigInt                      @map("client_id")
+  requestorId       BigInt?                     @map("requestor_id")
+  assignedStaffId   BigInt?                     @map("assigned_staff_id")
+  tctNumber         String?                     @map("tct_number") @db.VarChar(100)
+  issuedAt          DateTime?                   @map("issued_at") @db.Timestamptz
+  createdAt         DateTime                    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime                    @updatedAt @map("updated_at") @db.Timestamptz
 
   serviceRequest ServiceRequest @relation(fields: [id], references: [id], onDelete: Cascade)
   serviceType    ServiceType    @relation(fields: [serviceTypeId], references: [id])
@@ -518,27 +523,27 @@ model RefSmvRate {
 /// tracking_number has moved to service_request.
 model TaxDeclarationRequest {
   /// Shares its PK with service_request — supplied, not generated.
-  id                      String               @id @db.Uuid
-  serviceTypeId           BigInt               @map("service_type_id")
+  id                      String                       @id @db.Uuid
+  serviceTypeId           BigInt                       @map("service_type_id")
   /// Denormalised display label alongside service_type_id.
-  transactionType         String               @map("transaction_type") @db.VarChar(100)
-  status                  TaxDeclarationStatus @default(SUBMITTED)
-  claimingStubNumber      String?              @map("claiming_stub_number") @db.VarChar(50)
-  routingSlipNumber       String?              @map("routing_slip_number") @db.VarChar(80)
-  clientId                BigInt               @map("client_id")
-  requestorId             BigInt?              @map("requestor_id")
-  assignedAppraiserId     BigInt?              @map("assigned_appraiser_id")
-  tctNumber               String?              @map("tct_number") @db.VarChar(100)
-  propertyAddress         String?              @map("property_address")
-  taxDeclarationNumber    String?              @map("tax_declaration_number") @db.VarChar(50)
-  newTaxDeclarationNumber String?              @map("new_tax_declaration_number") @db.VarChar(50)
-  authorityToInspectNo    String?              @map("authority_to_inspect_no") @db.VarChar(50)
-  eCARNumber              String?              @map("ecar_number") @db.VarChar(100)
-  cityAssessorApprovedAt  DateTime?            @map("city_assessor_approved_at") @db.Timestamptz
-  finalSignatureAt        DateTime?            @map("final_signature_at") @db.Timestamptz
-  releasedAt              DateTime?            @map("released_at") @db.Timestamptz
-  createdAt               DateTime             @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt               DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  transactionType         String                       @map("transaction_type") @db.VarChar(100)
+  status                  TaxDeclarationWorkflowStatus @default(SUBMITTED)
+  claimingStubNumber      String?                      @map("claiming_stub_number") @db.VarChar(50)
+  routingSlipNumber       String?                      @map("routing_slip_number") @db.VarChar(80)
+  clientId                BigInt                       @map("client_id")
+  requestorId             BigInt?                      @map("requestor_id")
+  assignedAppraiserId     BigInt?                      @map("assigned_appraiser_id")
+  tctNumber               String?                      @map("tct_number") @db.VarChar(100)
+  propertyAddress         String?                      @map("property_address")
+  taxDeclarationNumber    String?                      @map("tax_declaration_number") @db.VarChar(50)
+  newTaxDeclarationNumber String?                      @map("new_tax_declaration_number") @db.VarChar(50)
+  authorityToInspectNo    String?                      @map("authority_to_inspect_no") @db.VarChar(50)
+  eCARNumber              String?                      @map("ecar_number") @db.VarChar(100)
+  cityAssessorApprovedAt  DateTime?                    @map("city_assessor_approved_at") @db.Timestamptz
+  finalSignatureAt        DateTime?                    @map("final_signature_at") @db.Timestamptz
+  releasedAt              DateTime?                    @map("released_at") @db.Timestamptz
+  createdAt               DateTime                     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime                     @updatedAt @map("updated_at") @db.Timestamptz
 
   serviceRequest    ServiceRequest @relation(fields: [id], references: [id], onDelete: Cascade)
   serviceType       ServiceType    @relation(fields: [serviceTypeId], references: [id])
@@ -695,34 +700,35 @@ model PropertyInspection {
 // ---------------------------------------------------------------------------
 
 model TaxDeclaration {
-  id                BigInt         @id @default(autoincrement())
-  propertyId        BigInt         @map("property_id")
-  smvId             BigInt?        @map("smv_id")
-  faasRecordId      BigInt?        @unique @map("faas_record_id")
-  tdNumber          String         @map("td_number") @db.VarChar(50)
+  id                BigInt               @id @default(autoincrement())
+  propertyId        BigInt               @map("property_id")
+  smvId             BigInt?              @map("smv_id")
+  faasRecordId      BigInt?              @unique @map("faas_record_id")
+  tdNumber          String               @map("td_number") @db.VarChar(50)
   // Classification fields moved here from Property
-  classification    String?        @db.VarChar(50)
-  subClassification String?        @map("sub_classification") @db.VarChar(80)
-  actualUseCode     String?        @map("actual_use_code") @db.VarChar(80)
-  declaredArea      Decimal?       @map("declared_area") @db.Decimal(12, 2)
-  assessmentLevel   Decimal?       @map("assessment_level") @db.Decimal(5, 4)
-  marketValue       Decimal?       @map("market_value") @db.Decimal(15, 2)
-  assessedValue     Decimal?       @map("assessed_value") @db.Decimal(15, 2)
-  status            TdRecordStatus @default(ACTIVE)
-  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz
-  createdById       BigInt?        @map("created_by")
-  updatedById       BigInt?        @map("updated_by")
+  classification    String?              @db.VarChar(50)
+  subClassification String?              @map("sub_classification") @db.VarChar(80)
+  actualUseCode     String?              @map("actual_use_code") @db.VarChar(80)
+  declaredArea      Decimal?             @map("declared_area") @db.Decimal(12, 2)
+  assessmentLevel   Decimal?             @map("assessment_level") @db.Decimal(5, 4)
+  marketValue       Decimal?             @map("market_value") @db.Decimal(15, 2)
+  assessedValue     Decimal?             @map("assessed_value") @db.Decimal(15, 2)
+  status            TaxDeclarationStatus @default(ACTIVE)
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  createdById       BigInt?              @map("created_by")
+  updatedById       BigInt?              @map("updated_by")
 
-  property        Property         @relation(fields: [propertyId], references: [id])
-  smvRate         RefSmvRate?      @relation(fields: [refSmvRateId], references: [id])
-  faasRecord      FaasRecord?      @relation(fields: [faasRecordId], references: [id])
-  createdBy       Personnel?       @relation("TdCreatedBy", fields: [createdById], references: [id])
-  updatedBy       Personnel?       @relation("TdUpdatedBy", fields: [updatedById], references: [id])
-  documentOutputs DocumentOutput[]
-  parentLineages  TdLineage[]      @relation("ParentTd")
-  childLineages   TdLineage[]      @relation("ChildTd")
-  refSmvRateId    BigInt?
+  property             Property              @relation(fields: [propertyId], references: [id])
+  smvRate              RefSmvRate?           @relation(fields: [refSmvRateId], references: [id])
+  faasRecord           FaasRecord?           @relation(fields: [faasRecordId], references: [id])
+  createdBy            Personnel?            @relation("TdCreatedBy", fields: [createdById], references: [id])
+  updatedBy            Personnel?            @relation("TdUpdatedBy", fields: [updatedById], references: [id])
+  documentOutputs      DocumentOutput[]
+  parentLineages       TdLineage[]           @relation("ParentTd")
+  childLineages        TdLineage[]           @relation("ChildTd")
+  refSmvRateId         BigInt?
+  propertyImprovements PropertyImprovement[]
 
   @@map("tax_declaration")
 }
