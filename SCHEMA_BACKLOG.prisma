@@ -1,0 +1,3 @@
+// SCHEMA_BACKLOG.prisma
+// Parked future-phase Prisma models removed from active prisma/schema.prisma during Step 0.
+// Do NOT import or generate clients against this file until promoted via a dedicated serial migration PR.
