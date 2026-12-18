@@ -7,10 +7,10 @@ import {
   Prisma,
   PrismaClient,
   type Role,
-} from '../src/generated/prisma/client';
+} from '../src/generated/prisma/client.js';
 
 const matrix: { roles: Pick<Role, 'code' | 'division'>[] } = JSON.parse(
-  readFileSync(join(__dirname, '../docs/qc-rbac-matrix.json'), 'utf8'),
+  readFileSync(join(import.meta.dirname, '../docs/qc-rbac-matrix.json'), 'utf8'),
 );
 
 // No shared default password. Set QC_SEED_PASSWORD before the first local seed.
