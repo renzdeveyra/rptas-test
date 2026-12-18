@@ -405,6 +405,119 @@ describe('Service 2.1 compliance loop', () => {
     ]);
   });
 
+  it('refuses to print until an official receipt is verified', async () => {
+    const prisma = stubPrisma({
+      $transaction: (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          serviceRequest: {
+            findFirst: () => ({ id: requestId, status: 'PAYMENT_VERIFIED' }),
+          },
+          payment: {
+            count: (args: { where: { status: string } }) =>
+              args.where.status === 'OR_VERIFIED' ? 0 : 1,
+          },
+          transactionLog: { create: () => ({ id: 'log-1' }) },
+        }),
+    });
+    await expect(
+      certifications(prisma).print(
+        principal('ASSESSMENT_CLERK_II'),
+        requestId,
+        {
+          storagePath: 'qc/2026/ctc-td.pdf',
+        },
+      ),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('prints, pre-approves and releases the document output', async () => {
+    const transitions: unknown[] = [];
+    const prisma = stubPrisma({
+      $transaction: (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          serviceRequest: {
+            findFirst: () => ({ id: requestId, status: 'PAYMENT_VERIFIED' }),
+            updateMany: (args: unknown) => {
+              transitions.push(args);
+              return { count: 1 };
+            },
+          },
+          payment: {
+            count: (args: { where: { status: string } }) =>
+              args.where.status === 'OR_VERIFIED' ? 1 : 0,
+          },
+          certificationRequest: { findFirst: () => ({ id: requestId }) },
+          certificationRecord: {
+            findFirst: () => null,
+            create: () => ({ id: 'record-1' }),
+          },
+          documentOutput: {
+            create: (args: { data: Record<string, unknown> }) => ({
+              id: 'output-1',
+              ...args.data,
+            }),
+          },
+          transactionLog: { create: () => ({ id: 'log-1' }) },
+        }),
+    });
+    const result = await certifications(prisma).print(
+      principal('ASSESSMENT_CLERK_II'),
+      requestId,
+      { storagePath: 'qc/2026/ctc-td.pdf' },
+    );
+    expect(result.status).toBe('DOCUMENT_PRINTED');
+    expect(result.certificationNumber).toMatch(/^CTC-\d{8}-[0-9A-F]{8}$/);
+    expect(result.documentOutputId).toBe('output-1');
+    expect(transitions).toEqual([
+      {
+        where: { id: requestId, status: 'PAYMENT_VERIFIED' },
+        data: { status: 'DOCUMENT_PRINTED' },
+      },
+    ]);
+  });
+
+  it('stamps releasedAt on the document output at handover', async () => {
+    const updates: unknown[] = [];
+    const prisma = stubPrisma({
+      $transaction: (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          serviceRequest: {
+            findFirst: () => ({ id: requestId, status: 'READY_FOR_RELEASE' }),
+            updateMany: () => ({ count: 1 }),
+          },
+          payment: {
+            count: (args: { where: { status: string } }) =>
+              args.where.status === 'OR_VERIFIED' ? 1 : 0,
+          },
+          documentOutput: {
+            findFirst: () => ({ id: 'output-1', releasedAt: null }),
+            update: (args: unknown) => {
+              updates.push(args);
+              return { id: 'output-1' };
+            },
+          },
+          transactionLog: { create: () => ({ id: 'log-1' }) },
+        }),
+    });
+    const result = await certifications(prisma).release(
+      principal('ADMIN_ASSISTANT'),
+      requestId,
+      { receivedBy: 'Ana Sample' },
+    );
+    expect(result).toEqual({
+      id: requestId,
+      status: 'RELEASED',
+      releasedAt: friday,
+    });
+    expect(updates).toEqual([
+      {
+        where: { id: 'output-1' },
+        data: { releasedAt: friday },
+        select: { id: true },
+      },
+    ]);
+  });
+
   it('verifies an active source declaration before the payment gate', async () => {
     const updates: unknown[] = [];
     const prisma = stubPrisma({

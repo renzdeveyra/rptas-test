@@ -97,3 +97,49 @@ export class VerifyRecordAndRptDto {
   @MaxLength(1000)
   remarks?: string;
 }
+
+export class PrintCertificationDto {
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9][A-Za-z0-9\-/ ]*$/)
+  @MaxLength(64)
+  certificationNumber?: string;
+
+  /** Metadata only: no binary handling in this slice. */
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(512)
+  storagePath!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  remarks?: string;
+}
+
+export class PreApproveCertificationDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  remarks?: string;
+}
+
+export class ReadyForReleaseDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  remarks?: string;
+}
+
+export class ReleaseCertificationDto {
+  /** Recipient who signed the original TD; audit snapshot only (no column). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  receivedBy?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  remarks?: string;
+}
