@@ -1,5 +1,5 @@
 # ADR-006: Move the runtime to ESM and adopt Vitest
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18 | **Author:** Astra
 
 ## Context

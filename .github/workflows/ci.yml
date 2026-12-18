@@ -13,6 +13,9 @@ jobs:
   verify:
     name: Lint, typecheck, build, unit and e2e
     runs-on: ubuntu-latest
+    env:
+      JWT_SECRET: 'test-only-jwt-secret-not-for-production'
+      JWT_EXPIRES_IN: '15m'
     steps:
       - uses: actions/checkout@v4
 
@@ -53,6 +56,8 @@ jobs:
           --health-retries 20
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rptas
+      JWT_SECRET: 'test-only-jwt-secret-not-for-production'
+      JWT_EXPIRES_IN: '15m'
     steps:
       - uses: actions/checkout@v4
 
