@@ -19,6 +19,7 @@ interface RequestRow {
   id: string;
   trackingNumber: string;
   serviceTypeId: string;
+  serviceType: { code: string };
   requestorId: string;
   ownerId: string;
   sourceTdId: string;
@@ -37,6 +38,14 @@ interface RequestRow {
   rptPaymentVerified: boolean;
   rptVerifiedAt: Date | null;
   rptVerifiedById: string | null;
+  property: {
+    pin: string;
+    barangay: string;
+    district: string;
+    city: string;
+    lotAreaSqm: Prisma.Decimal;
+  };
+  documentUploads: { fileSizeBytes: bigint | null }[];
 }
 
 interface PaymentLineRow {
@@ -148,6 +157,7 @@ function newRequest(
     id: randomUUID(),
     trackingNumber: data.trackingNumber,
     serviceTypeId: data.serviceTypeId,
+    serviceType: { code: 'CTC_TD' },
     requestorId: data.requestorId,
     ownerId: data.ownerId,
     sourceTdId: data.sourceTdId,
@@ -166,6 +176,14 @@ function newRequest(
     rptPaymentVerified: false,
     rptVerifiedAt: null,
     rptVerifiedById: null,
+    property: {
+      pin: 'QC-DEMO-PIN-0001',
+      barangay: 'Sample',
+      district: 'District 1',
+      city: 'Quezon City',
+      lotAreaSqm: new Prisma.Decimal('49.37'),
+    },
+    documentUploads: [],
   };
   db.requests.push(row);
   return row;
@@ -188,7 +206,12 @@ const taxDeclarations = [
   },
 ];
 
-function account(identifier: string, roleCode: string, userType: string) {
+function account(
+  identifier: string,
+  roleCode: string,
+  userType: string,
+  division = 'OCA',
+) {
   return {
     id: randomUUID(),
     identifier,
@@ -198,7 +221,7 @@ function account(identifier: string, roleCode: string, userType: string) {
     passwordHash,
     personnel:
       userType === 'PERSONNEL'
-        ? { id: randomUUID(), division: 'OCA', role: { code: roleCode } }
+        ? { id: randomUUID(), division, role: { code: roleCode } }
         : null,
     citizenProfile:
       userType === 'CITIZEN'
@@ -208,11 +231,21 @@ function account(identifier: string, roleCode: string, userType: string) {
 }
 
 const accounts = [
-  account('assistant@qc.example', 'ADMIN_ASSISTANT', 'PERSONNEL'),
-  account('clerk3@qc.example', 'ASSESSMENT_CLERK_III', 'PERSONNEL'),
-  account('clerk2@qc.example', 'ASSESSMENT_CLERK_II', 'PERSONNEL'),
-  account('assessor@qc.example', 'CITY_ASSESSOR', 'PERSONNEL'),
-  account('sysadmin@qc.example', 'SYSTEM_ADMIN', 'PERSONNEL'),
+  account('assistant@qc.example', 'ADMIN_ASSISTANT', 'PERSONNEL', 'ADMIN'),
+  account('clerk3@qc.example', 'ASSESSMENT_CLERK_III', 'PERSONNEL', 'ARMD'),
+  account('clerk2@qc.example', 'ASSESSMENT_CLERK_II', 'PERSONNEL', 'ARMD'),
+  account('evaluator@qc.example', 'LAOO_EVALUATOR', 'PERSONNEL', 'PVSD'),
+  account('assessor@qc.example', 'CITY_ASSESSOR', 'PERSONNEL', 'OCA'),
+  account('sysadmin@qc.example', 'SYSTEM_ADMIN', 'PERSONNEL', 'EDP'),
+];
+
+const serviceFees = [
+  {
+    id: feeId,
+    serviceTypeId,
+    code: 'SECRETARY_FEE_CTC_TD',
+    amount: new Prisma.Decimal('100.00'),
+  },
 ];
 
 const prisma = {
@@ -226,9 +259,9 @@ const prisma = {
   },
   serviceFee: {
     findMany: (args: { where: Where }) =>
-      [
-        { id: feeId, serviceTypeId, amount: new Prisma.Decimal('100.00') },
-      ].filter((row) => matches(row, args.where)),
+      serviceFees.filter((row) => matches(row, args.where)),
+    findFirst: (args: { where: Where }) =>
+      serviceFees.find((row) => matches(row, args.where)) ?? null,
   },
   requestor: {
     create: (args: { data: { citizenProfileId: string | null } }) => {
@@ -364,6 +397,11 @@ const prisma = {
       Object.assign(row, args.data);
       return row;
     },
+    updateMany: (args: { where: Where; data: Partial<PaymentRow> }) => {
+      const rows = db.payments.filter((row) => matches(row, args.where));
+      for (const row of rows) Object.assign(row, args.data);
+      return { count: rows.length };
+    },
     count: (args: { where: Where }) =>
       db.payments.filter((row) => matches(row, args.where)).length,
   },
@@ -463,7 +501,10 @@ describe('Service 2.1 certified true copy of tax declaration', () => {
       .expect(200)
       .expect({ id: requestId, status: 'UNDER_EVALUATION' });
 
-    await post(`/certifications/${requestId}/verify-record-and-rpt`, clerk3)
+    await post(`/certifications/${requestId}/verify-record-and-rpt`, clerk3, {
+      rptPaymentVerified: true,
+      evidenceReference: 'RPT-OR-2026-0001',
+    })
       .expect(200)
       .expect((res) => {
         expect(res.body).toMatchObject({
@@ -492,6 +533,15 @@ describe('Service 2.1 certified true copy of tax declaration', () => {
     expect(
       String((op.body as { orderOfPaymentNo: string }).orderOfPaymentNo),
     ).toMatch(/^OP-\d{8}-[0-9A-F]{8}$/);
+  });
+
+  it('rejects an RPT verification without positive evidence', async () => {
+    const clerk3 = await login('clerk3@qc.example');
+    await post(
+      `/certifications/${requestId}/verify-record-and-rpt`,
+      clerk3,
+      {},
+    ).expect(400);
   });
 
   it('refuses to print before the official receipt is verified', async () => {
@@ -616,7 +666,17 @@ describe('Service 2.1 certified true copy of tax declaration', () => {
     await api
       .get(`/requests/${requestId}`)
       .auth(await login('sysadmin@qc.example'), { type: 'bearer' })
-      .expect(200);
+      .expect(200)
+      .expect((res) => {
+        expect(res.body).toMatchObject({ property: { lotAreaSqm: '49.37' } });
+      });
+  });
+
+  it('reserves Service 2.1 receipt verification for the ARMD station', async () => {
+    const evaluator = await login('evaluator@qc.example');
+    await post(`/payments/${db.payments[0].id}/verify-or`, evaluator, {
+      officialReceiptNo: 'or-2026-9999',
+    }).expect(403);
   });
 
   it('rejects cross-site writes with 403 and unauthenticated calls with 401', async () => {

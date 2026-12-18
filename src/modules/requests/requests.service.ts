@@ -41,6 +41,7 @@ export const TERMINAL_STATUSES: readonly RequestStatus[] = [
 
 /** A request may only be charged after the record and RPT gate has passed. */
 export const PAYABLE_STATUSES: readonly RequestStatus[] = [
+  'AWAITING_PAYMENT',
   'RECORD_AND_RPT_VERIFIED',
   'ORDER_OF_PAYMENT_ISSUED',
 ];
@@ -141,6 +142,25 @@ const documentUploadSelect = {
   uploadedAt: true,
 } satisfies Prisma.DocumentUploadSelect;
 
+export type RequestDetailRow = Prisma.ServiceRequestGetPayload<{
+  select: typeof requestDetailSelect;
+}>;
+
+/** Decimal and BigInt columns leave as strings so clients never see raw internals. */
+export function toRequestDetailDto(request: RequestDetailRow) {
+  return {
+    ...request,
+    property: {
+      ...request.property,
+      lotAreaSqm: request.property.lotAreaSqm?.toFixed(2) ?? null,
+    },
+    documentUploads: request.documentUploads.map((upload) => ({
+      ...upload,
+      fileSizeBytes: upload.fileSizeBytes?.toString(10) ?? null,
+    })),
+  };
+}
+
 export interface IntakeRequestInput {
   serviceCode: ServiceCode;
   requestor: RequestorInput;
@@ -211,7 +231,7 @@ export class RequestsService {
   }
 
   async detail(principal: AuthenticatedPrincipal, id: string) {
-    return this.findRequestForRead(principal, id);
+    return toRequestDetailDto(await this.findRequestForRead(principal, id));
   }
 
   /** Read scope: read_all, an extra granted permission, or strictly filer-own. */
@@ -248,6 +268,7 @@ export class RequestsService {
         id: true,
         status: true,
         serviceTypeId: true,
+        serviceType: { select: { code: true } },
         propertyId: true,
         sourceTdId: true,
         submittedAt: true,
@@ -280,24 +301,50 @@ export class RequestsService {
       'request:evaluate',
     ]);
     if (!scope) throw new ForbiddenException();
-    const request = await this.prisma.serviceRequest.findFirst({
-      where: { id, ...scope },
-      select: { id: true, status: true },
-    });
-    if (!request) throw new NotFoundException();
-    assertNotTerminal(request.status);
-    return this.prisma.documentUpload.create({
-      data: {
+    return this.prisma.$transaction(async (tx) => {
+      const request = await tx.serviceRequest.findFirst({
+        where: { id, ...scope },
+        select: { id: true, status: true },
+      });
+      if (!request) throw new NotFoundException();
+      assertNotTerminal(request.status);
+      // Re-check under the row lock so a concurrent disposition cannot be overwritten.
+      const { count } = await tx.serviceRequest.updateMany({
+        where: { id, status: request.status },
+        data: { status: request.status },
+      });
+      if (count !== 1)
+        throw new ConflictException(
+          'Request changed while the document was being recorded',
+        );
+      const upload = await tx.documentUpload.create({
+        data: {
+          requestId: id,
+          uploadedById: principal.userAccountId,
+          documentType: dto.documentType,
+          originalName: dto.originalName,
+          storagePath: dto.storagePath,
+          mimeType: dto.mimeType ?? null,
+          fileSizeBytes:
+            dto.fileSizeBytes === undefined ? null : BigInt(dto.fileSizeBytes),
+        },
+        select: documentUploadSelect,
+      });
+      await this.logEvent(tx, {
         requestId: id,
-        uploadedById: principal.userAccountId,
-        documentType: dto.documentType,
-        originalName: dto.originalName,
-        storagePath: dto.storagePath,
-        mimeType: dto.mimeType ?? null,
-        fileSizeBytes:
-          dto.fileSizeBytes === undefined ? null : BigInt(dto.fileSizeBytes),
-      },
-      select: documentUploadSelect,
+        actorId: principal.userAccountId,
+        personnelId: principal.personnelId,
+        actionPerformed: 'DOCUMENT_UPLOADED',
+        toStatus: request.status,
+        formDataSnapshot: {
+          documentUploadId: upload.id,
+          documentType: dto.documentType,
+          originalName: dto.originalName,
+          mimeType: dto.mimeType ?? null,
+          fileSizeBytes: upload.fileSizeBytes?.toString(10) ?? null,
+        },
+      });
+      return upload;
     });
   }
 
@@ -344,10 +391,10 @@ export class RequestsService {
     });
   }
 
-  /** Status change and audit row share the caller's transaction. */
-  async transition(
+  /** Status claim without an audit row; the caller logs once dependent rows exist. */
+  async claimTransition(
     tx: Prisma.TransactionClient,
-    input: TransitionInput,
+    input: Pick<TransitionInput, 'requestId' | 'from' | 'to' | 'data'>,
   ): Promise<void> {
     const { count } = await tx.serviceRequest.updateMany({
       where: { id: input.requestId, status: input.from },
@@ -355,6 +402,14 @@ export class RequestsService {
     });
     if (count === 0)
       throw new ConflictException(`Request is no longer ${input.from}`);
+  }
+
+  /** Status change and audit row share the caller's transaction. */
+  async transition(
+    tx: Prisma.TransactionClient,
+    input: TransitionInput,
+  ): Promise<void> {
+    await this.claimTransition(tx, input);
     await this.logEvent(tx, {
       requestId: input.requestId,
       actorId: input.actorId,

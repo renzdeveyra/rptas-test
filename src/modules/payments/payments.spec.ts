@@ -1,9 +1,12 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { RequestStatus, RoleCode } from '../../generated/prisma/enums.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
-import { CertificationsService } from '../certifications/certifications.service.js';
 import type { AuthenticatedPrincipal } from '../identity/identity.types.js';
 import { RbacMatrixService } from '../identity/rbac/rbac-matrix.service.js';
 import { AuditLogService } from '../requests/audit-log.service.js';
@@ -35,7 +38,7 @@ function principal(
     identifier: 'clerk@qc.example',
     userType: 'PERSONNEL',
     roleCode,
-    division: null,
+    division: 'ARMD',
     personnelId: 'personnel-1',
     citizenProfileId: null,
     ...overrides,
@@ -50,13 +53,7 @@ function payments(prisma: PrismaService): PaymentsService {
     matrix,
     () => friday,
   );
-  const certifications = new CertificationsService(
-    prisma,
-    requests,
-    matrix,
-    () => friday,
-  );
-  return new PaymentsService(prisma, requests, certifications, () => friday);
+  return new PaymentsService(prisma, requests, () => friday);
 }
 
 function paymentRow(overrides: Partial<PaymentRow> = {}): PaymentRow {
@@ -79,6 +76,24 @@ function paymentRow(overrides: Partial<PaymentRow> = {}): PaymentRow {
       },
     ],
     ...overrides,
+  };
+}
+
+function requestRow(
+  status: RequestStatus,
+  code: 'CTC_TD' | 'TRANSFER' = 'CTC_TD',
+) {
+  return {
+    id: requestId,
+    status,
+    serviceTypeId: 'service-type-1',
+    serviceType: { code },
+    propertyId: 'property-1',
+    sourceTdId: 'td-1',
+    submittedAt: friday,
+    documentsCompletedAt: null,
+    complianceNotifiedAt: null,
+    complianceDueAt: null,
   };
 }
 
@@ -114,7 +129,7 @@ describe('exact fee math', () => {
     expect(amount.toFixed(2)).toBe('0.90');
   });
 
-  it('rejects duplicates, unknown fees and non-positive quantities', () => {
+  it('rejects duplicates, unknown fees, missing and non-positive quantities', () => {
     const fees = [{ id: feeId, amount: '100.00' }];
     expect(() =>
       buildFeeLines(fees, [
@@ -130,6 +145,7 @@ describe('exact fee math', () => {
     expect(() => buildFeeLines(fees, [{ feeId, quantity: 0 }])).toThrow(
       BadRequestException,
     );
+    expect(() => buildFeeLines(fees, [{ feeId }])).toThrow(BadRequestException);
   });
 
   it('normalizes references and formats a fallback OP number', () => {
@@ -163,44 +179,47 @@ describe('exact fee math', () => {
 });
 
 describe('order of payment issuance', () => {
-  function issuePrisma(options: {
+  interface IssueOptions {
     status?: RequestStatus;
-    fees?: { id: string; amount: string }[];
+    fees?: { id: string; amount: string; code?: string }[];
+    copyCount?: number;
+    issued?: { orderOfPaymentNo: string } | null;
     captured?: {
       payment?: Record<string, unknown>;
       updates?: unknown[];
       logs?: unknown[];
     };
-  }) {
+  }
+
+  function issuePrisma(options: IssueOptions = {}) {
     const captured = options.captured ?? {};
     captured.updates = [];
     captured.logs = [];
+    const fees = options.fees ?? [
+      { id: feeId, amount: '100.00', code: 'SECRETARY_FEE_CTC_TD' },
+    ];
     return {
       captured,
       prisma: stubPrisma({
         $transaction: (fn: (tx: unknown) => Promise<unknown>) =>
           fn({
             serviceRequest: {
-              findFirst: () => ({
-                id: requestId,
-                status: options.status ?? 'RECORD_AND_RPT_VERIFIED',
-                serviceTypeId: 'service-type-1',
-                propertyId: 'property-1',
-                sourceTdId: 'td-1',
-                submittedAt: friday,
-                documentsCompletedAt: null,
-                complianceNotifiedAt: null,
-                complianceDueAt: null,
-              }),
+              findFirst: () =>
+                requestRow(options.status ?? 'RECORD_AND_RPT_VERIFIED'),
               updateMany: (args: unknown) => {
                 captured.updates?.push(args);
                 return { count: 1 };
               },
             },
             serviceFee: {
-              findMany: () => options.fees ?? [{ id: feeId, amount: '100.00' }],
+              findFirst: () => fees[0] ?? null,
+              findMany: () => fees,
+            },
+            certificationRequest: {
+              findFirst: () => ({ copyCount: options.copyCount ?? 3 }),
             },
             payment: {
+              findFirst: () => options.issued ?? null,
               create: (args: { data: Record<string, unknown> }) => {
                 captured.payment = args.data;
                 return paymentRow();
@@ -218,7 +237,7 @@ describe('order of payment issuance', () => {
   }
 
   it('issues an OP, sums line totals and advances the request', async () => {
-    const { prisma, captured } = issuePrisma({});
+    const { prisma, captured } = issuePrisma();
     const result = await payments(prisma).issueOrderOfPayment(
       principal('ASSESSMENT_CLERK_III'),
       requestId,
@@ -252,27 +271,66 @@ describe('order of payment issuance', () => {
     });
   });
 
-  it('blocks issuance while the special routing hold stands', async () => {
-    const { prisma } = issuePrisma({ status: 'HELD_FOR_SPECIAL_ROUTING' });
+  it('derives the Service 2.1 quantity from the filed copy count', async () => {
+    const { prisma, captured } = issuePrisma({ copyCount: 4 });
+    const result = await payments(prisma).issueOrderOfPayment(
+      principal('ASSESSMENT_CLERK_III'),
+      requestId,
+      { feeLines: [{ feeId }] },
+    );
+
+    expect(result.amount).toBe('300.00');
+    expect(captured.payment).toMatchObject({
+      feeLines: {
+        create: [
+          {
+            feeId,
+            quantity: 4,
+            unitAmount: new Prisma.Decimal('100.00'),
+            lineTotal: new Prisma.Decimal('400.00'),
+          },
+        ],
+      },
+    });
+  });
+
+  it('rejects a caller quantity that does not match the copy count', async () => {
+    const { prisma } = issuePrisma({ copyCount: 2 });
     await expect(
       payments(prisma).issueOrderOfPayment(
         principal('ASSESSMENT_CLERK_III'),
         requestId,
         { feeLines: [{ feeId, quantity: 1 }] },
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('rejects a duplicate order of payment with 409', async () => {
+    const { prisma } = issuePrisma({
+      issued: { orderOfPaymentNo: 'OP-20260306-ABCD1234' },
+    });
+    await expect(
+      payments(prisma).issueOrderOfPayment(
+        principal('ASSESSMENT_CLERK_III'),
+        requestId,
+        { feeLines: [{ feeId, quantity: 3 }] },
       ),
     ).rejects.toThrow(ConflictException);
   });
 
-  it('blocks issuance before the record and RPT gate', async () => {
-    const { prisma } = issuePrisma({ status: 'UNDER_EVALUATION' });
-    await expect(
-      payments(prisma).issueOrderOfPayment(
-        principal('ASSESSMENT_CLERK_III'),
-        requestId,
-        { feeLines: [{ feeId, quantity: 1 }] },
-      ),
-    ).rejects.toThrow(ConflictException);
-  });
+  it.each(['HELD_FOR_SPECIAL_ROUTING', 'UNDER_EVALUATION'] as const)(
+    'blocks issuance from %s',
+    async (status) => {
+      const { prisma } = issuePrisma({ status });
+      await expect(
+        payments(prisma).issueOrderOfPayment(
+          principal('ASSESSMENT_CLERK_III'),
+          requestId,
+          { feeLines: [{ feeId, quantity: 1 }] },
+        ),
+      ).rejects.toThrow(ConflictException);
+    },
+  );
 
   it('rejects a fee that is not active for the request service type', async () => {
     const { prisma } = issuePrisma({ fees: [] });
@@ -287,44 +345,44 @@ describe('order of payment issuance', () => {
 });
 
 describe('official receipt verification', () => {
-  function verifyPrisma(options: {
+  interface VerifyOptions {
     paymentStatus?: 'ORDER_ISSUED' | 'OR_VERIFIED';
     requestStatus?: RequestStatus;
     outstanding?: number;
-  }) {
+    updated?: number;
+    serviceCode?: 'CTC_TD' | 'TRANSFER';
+  }
+
+  function verifyPrisma(options: VerifyOptions = {}) {
     const updates: unknown[] = [];
     const logs: unknown[] = [];
     const prisma = stubPrisma({
       $transaction: (fn: (tx: unknown) => Promise<unknown>) =>
         fn({
           payment: {
-            findFirst: () => ({
-              id: paymentId,
-              requestId,
-              status: options.paymentStatus ?? 'ORDER_ISSUED',
-              amount: new Prisma.Decimal('300.00'),
-              orderOfPaymentNo: 'OP-20260306-ABCD1234',
-            }),
-            update: () =>
-              paymentRow({
-                status: 'OR_VERIFIED',
-                officialReceiptNo: 'OR-2026-0001',
-                verifiedAt: friday,
-              }),
+            findFirst: (args: { select: Record<string, unknown> }) =>
+              'feeLines' in args.select
+                ? paymentRow({
+                    status: 'OR_VERIFIED',
+                    officialReceiptNo: 'OR-2026-0001',
+                    verifiedAt: friday,
+                  })
+                : {
+                    id: paymentId,
+                    requestId,
+                    status: options.paymentStatus ?? 'ORDER_ISSUED',
+                    amount: new Prisma.Decimal('300.00'),
+                    orderOfPaymentNo: 'OP-20260306-ABCD1234',
+                  },
+            updateMany: () => ({ count: options.updated ?? 1 }),
             count: () => options.outstanding ?? 0,
           },
           serviceRequest: {
-            findFirst: () => ({
-              id: requestId,
-              status: options.requestStatus ?? 'ORDER_OF_PAYMENT_ISSUED',
-              serviceTypeId: 'service-type-1',
-              propertyId: 'property-1',
-              sourceTdId: 'td-1',
-              submittedAt: friday,
-              documentsCompletedAt: null,
-              complianceNotifiedAt: null,
-              complianceDueAt: null,
-            }),
+            findFirst: () =>
+              requestRow(
+                options.requestStatus ?? 'ORDER_OF_PAYMENT_ISSUED',
+                options.serviceCode,
+              ),
             updateMany: (args: unknown) => {
               updates.push(args);
               return { count: 1 };
@@ -342,7 +400,7 @@ describe('official receipt verification', () => {
   }
 
   it('verifies the OR and advances the request once nothing is outstanding', async () => {
-    const { prisma, updates, logs } = verifyPrisma({});
+    const { prisma, updates, logs } = verifyPrisma();
     const result = await payments(prisma).verifyOfficialReceipt(
       principal('ASSESSMENT_CLERK_II'),
       paymentId,
@@ -354,6 +412,10 @@ describe('official receipt verification', () => {
     );
     expect(result.status).toBe('OR_VERIFIED');
     expect(updates).toEqual([
+      {
+        where: { id: requestId, status: 'ORDER_OF_PAYMENT_ISSUED' },
+        data: { status: 'ORDER_OF_PAYMENT_ISSUED' },
+      },
       {
         where: { id: requestId, status: 'ORDER_OF_PAYMENT_ISSUED' },
         data: { status: 'PAYMENT_VERIFIED' },
@@ -370,8 +432,14 @@ describe('official receipt verification', () => {
     });
   });
 
-  it('rejects a payment that is already verified', async () => {
-    const { prisma } = verifyPrisma({ paymentStatus: 'OR_VERIFIED' });
+  it.each([
+    ['a payment whose status already moved', { updated: 0 }],
+    [
+      'a request that no longer accepts a receipt',
+      { requestStatus: 'PAYMENT_VERIFIED' as const },
+    ],
+  ] as const)('rejects %s with 409', async (_label, options) => {
+    const { prisma } = verifyPrisma(options);
     await expect(
       payments(prisma).verifyOfficialReceipt(
         principal('ASSESSMENT_CLERK_II'),
@@ -381,6 +449,30 @@ describe('official receipt verification', () => {
     ).rejects.toThrow(ConflictException);
   });
 
+  it('denies a PVSD evaluator on a Service 2.1 receipt', async () => {
+    const { prisma } = verifyPrisma();
+    await expect(
+      payments(prisma).verifyOfficialReceipt(
+        principal('LAOO_EVALUATOR', { division: 'PVSD' }),
+        paymentId,
+        { officialReceiptNo: 'OR-2026-0001' },
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('allows a PVSD evaluator on a Service 1.1 receipt', async () => {
+    const { prisma } = verifyPrisma({
+      requestStatus: 'AWAITING_PAYMENT',
+      serviceCode: 'TRANSFER',
+    });
+    const result = await payments(prisma).verifyOfficialReceipt(
+      principal('LAOO_EVALUATOR', { division: 'PVSD' }),
+      paymentId,
+      { officialReceiptNo: 'OR-2026-0001' },
+    );
+    expect(result.status).toBe('OR_VERIFIED');
+  });
+
   it('keeps the request open while another OP is outstanding', async () => {
     const { prisma, updates } = verifyPrisma({ outstanding: 1 });
     await payments(prisma).verifyOfficialReceipt(
@@ -388,6 +480,64 @@ describe('official receipt verification', () => {
       paymentId,
       { officialReceiptNo: 'OR-2026-0001' },
     );
-    expect(updates).toEqual([]);
+    expect(updates).toEqual([
+      {
+        where: { id: requestId, status: 'ORDER_OF_PAYMENT_ISSUED' },
+        data: { status: 'ORDER_OF_PAYMENT_ISSUED' },
+      },
+    ]);
+  });
+});
+
+describe('settlement gate before print and release', () => {
+  function settlePrisma(options: {
+    settled?: readonly string[];
+    outstanding?: number;
+    copyCount?: number;
+    tariff?: string;
+  }) {
+    return stubPrisma({
+      serviceRequest: {
+        findFirst: () => ({
+          id: requestId,
+          serviceTypeId: 'service-type-1',
+          serviceType: { code: 'CTC_TD' },
+        }),
+      },
+      payment: {
+        count: () => options.outstanding ?? 0,
+        findMany: () =>
+          (options.settled ?? ['300.00']).map((amount) => ({
+            amount: new Prisma.Decimal(amount),
+          })),
+      },
+      serviceFee: {
+        findFirst: () => ({ amount: options.tariff ?? '100.00' }),
+      },
+      certificationRequest: {
+        findFirst: () => ({ copyCount: options.copyCount ?? 3 }),
+      },
+    });
+  }
+
+  async function settle(prisma: PrismaService) {
+    return payments(prisma).assertRequiredFeeSettledInTx(prisma, requestId);
+  }
+
+  it('accepts verified receipts that cover the exact tariff', async () => {
+    expect(await settle(settlePrisma({}))).toEqual({
+      required: '300.00',
+      settled: '300.00',
+    });
+  });
+
+  it.each([
+    ['an underpriced order of payment', { settled: ['100.00'] }],
+    ['an outstanding order of payment', { outstanding: 1 }],
+    ['no verified receipt', { settled: [] }],
+  ] as const)('rejects %s', async (_label, options) => {
+    await expect(settle(settlePrisma(options))).rejects.toThrow(
+      ConflictException,
+    );
   });
 });
