@@ -1,3 +1,217 @@
-// SCHEMA_BACKLOG.prisma
-// Parked future-phase Prisma models removed from active prisma/schema.prisma during Step 0.
-// Do NOT import or generate clients against this file until promoted via a dedicated serial migration PR.
+// QC Slice 2+ fragments only. NOT an input to Prisma, not a stand-alone schema.
+// Restore inverse relations on active models only after separate approval and review.
+// Preserve draft field inventory, adapt keys and delete rules to proposed conventions.
+// RequestProperty: replaces single subject FK only if multi-property scope is approved.
+// RefSmvRate: redesign for ordinance/version, barangay, street and free subClassCode;
+// separate assessment levels and brackets. PropertyStakeholder: scope to TD history.
+// Before promotion: resolve attribution, retention, field checks and workflow per slice.
+
+enum SmvPropertyKind {
+  LAND
+  BUILDING
+}
+
+enum BuildingConstructionType {
+  TYPE_I
+  TYPE_II
+  TYPE_III
+  TYPE_IV
+  TYPE_V
+}
+
+enum InspectionStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+}
+
+enum NotificationChannel {
+  SMS
+  EMAIL
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
+model PropertyInspection {
+  id String @id @default(uuid()) @db.Uuid
+  faasRecordId String @db.Uuid @unique @map("faas_record_id")
+  inspectorId String? @db.Uuid @map("inspector_id")
+  authorityToInspectNo String? @map("authority_to_inspect_no") @db.VarChar(50)
+  status InspectionStatus @default(SCHEDULED)
+  scheduledDate DateTime? @map("scheduled_date") @db.Date
+  scheduledTimeStart DateTime? @map("scheduled_time_start") @db.Timetz
+  scheduledTimeEnd DateTime? @map("scheduled_time_end") @db.Timetz
+  actualDate DateTime? @map("actual_date") @db.Date
+  actualTimeStart DateTime? @map("actual_time_start") @db.Timetz
+  actualTimeEnd DateTime? @map("actual_time_end") @db.Timetz
+  cancellationReason String? @map("cancellation_reason")
+  remarks String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  faasRecord FaasRecord @relation(fields: [faasRecordId], references: [id], onDelete: Restrict)
+  inspector Personnel? @relation(fields: [inspectorId], references: [id], onDelete: Restrict)
+
+  @@index([inspectorId], map: "idx_inspection_inspector")
+  @@index([scheduledDate], map: "idx_inspection_date")
+  @@index([faasRecordId])
+  @@map("property_inspection")
+}
+
+model PropertyImprovement {
+  id String @id @default(uuid()) @db.Uuid
+  propertyId String @db.Uuid @map("property_id")
+
+  tdId String? @db.Uuid @map("td_id")
+  smvId String? @db.Uuid @map("smv_id")
+  improvementType String @map("improvement_type") @db.VarChar(30)
+  description String? @db.VarChar(255)
+  structuralType String? @map("structural_type") @db.VarChar(50)
+  actualUse String? @map("actual_use") @db.VarChar(80)
+  floorAreaSqm Decimal? @map("floor_area_sqm") @db.Decimal(12, 2)
+  numberOfFloors Int? @map("number_of_floors") @db.SmallInt
+  yearBuilt Int? @map("year_built") @db.SmallInt
+  yearAcquired Int? @map("year_acquired") @db.SmallInt
+  costAmount Decimal? @map("cost_amount") @db.Decimal(15, 2)
+  depreciationRate Decimal? @map("depreciation_rate") @db.Decimal(5, 4)
+  depreciatedValue Decimal? @map("depreciated_value") @db.Decimal(15, 2)
+  marketValue Decimal? @map("market_value") @db.Decimal(15, 2)
+  assessedValue Decimal? @map("assessed_value") @db.Decimal(15, 2)
+  machineryMake String? @map("machinery_make") @db.VarChar(100)
+  machineryModel String? @map("machinery_model") @db.VarChar(100)
+  machinerySerialNo String? @map("machinery_serial_no") @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  taxDecl TaxDeclaration? @relation(fields: [tdId], references: [id], onDelete: Restrict)
+  smvRate RefSmvRate? @relation(fields: [smvId], references: [id], onDelete: Restrict)
+
+  @@index([propertyId], map: "idx_improvement_property")
+  @@index([tdId])
+  @@index([smvId])
+  @@map("property_improvement")
+}
+
+model RefSmvRate {
+  id String @id @default(uuid()) @db.Uuid
+  ordinanceNo String @map("ordinance_no") @db.VarChar(80)
+  propertyKind SmvPropertyKind @map("property_kind")
+  classCode String? @map("class_code") @db.VarChar(20)
+  constructionType BuildingConstructionType? @map("construction_type")
+  baseUnitValue Decimal @map("base_unit_value") @db.Decimal(15, 2)
+  unitOfMeasure String @map("unit_of_measure") @db.VarChar(20)
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  effectiveTo DateTime? @map("effective_to") @db.Date
+  isCurrent Boolean @default(false) @map("is_current")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  taxDeclarations TaxDeclaration[]
+  improvements PropertyImprovement[]
+
+  @@index([propertyKind, classCode], map: "idx_smv_land_class")
+  @@index([propertyKind, constructionType], map: "idx_smv_building_type")
+  @@index([isCurrent], map: "idx_smv_current")
+  @@map("ref_smv_rate")
+}
+
+model TdLineage {
+  parentTdId String @db.Uuid @map("parent_td_id")
+  childTdId String @db.Uuid @map("child_td_id")
+  lineageType String @map("lineage_type") @db.VarChar(30)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdById String? @db.Uuid @map("created_by")
+  updatedById String? @db.Uuid @map("updated_by")
+
+  parentTd TaxDeclaration @relation("ParentTd", fields: [parentTdId], references: [id], onDelete: Restrict)
+  childTd TaxDeclaration @relation("ChildTd", fields: [childTdId], references: [id], onDelete: Restrict)
+  createdBy Personnel? @relation("LineageCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy Personnel? @relation("LineageUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@id([parentTdId, childTdId])
+  @@index([parentTdId], map: "idx_td_lineage_parent")
+  @@index([childTdId], map: "idx_td_lineage_child")
+  @@index([createdById], map: "idx_td_lineage_created_by")
+  @@index([updatedById])
+  @@map("td_lineage")
+}
+
+model TaxMap {
+  id String @id @default(uuid()) @db.Uuid
+  propertyId String @db.Uuid @map("property_id")
+  mapSheetNumber String @map("map_sheet_number") @db.VarChar(50)
+  revisionDate DateTime? @map("revision_date") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  documentOutputs DocumentOutput[]
+
+  @@index([propertyId], map: "idx_tax_map_property")
+  @@map("tax_map")
+}
+
+model PropertyStakeholder {
+  id String @id @default(uuid()) @db.Uuid
+  propertyId String @db.Uuid @map("property_id")
+  stakeholderType String @map("stakeholder_type") @db.VarChar(20)
+  firstName String? @map("first_name") @db.VarChar(80)
+  lastName String? @map("last_name") @db.VarChar(80)
+  middleName String? @map("middle_name") @db.VarChar(80)
+  companyName String? @map("company_name") @db.VarChar(150)
+  tin String? @db.VarChar(30)
+  contactNumber String? @map("contact_number") @db.VarChar(20)
+  email String? @db.VarChar(100)
+  address String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+
+  @@index([propertyId], map: "idx_stakeholder_property")
+  @@map("property_stakeholder")
+}
+
+model Notification {
+  id String @id @default(uuid()) @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  sentById String? @db.Uuid @map("sent_by")
+  channel NotificationChannel
+  recipient String @db.VarChar(150)
+  subject String? @db.VarChar(255)
+  body String
+  status NotificationStatus @default(QUEUED)
+  sentAt DateTime? @map("sent_at") @db.Timestamptz
+  errorDetail String? @map("error_detail")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  request ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  sentBy Personnel? @relation(fields: [sentById], references: [id], onDelete: Restrict)
+
+  @@index([requestId], map: "idx_notification_request")
+  @@index([sentById])
+  @@map("notification")
+}
+
+model RequestProperty {
+  requestId String @map("request_id") @db.Uuid
+  propertyId String @db.Uuid @map("property_id")
+  role String @default("Subject") @db.VarChar(20)
+
+  request ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+
+  @@id([requestId, propertyId])
+  @@index([propertyId], map: "idx_req_property_prop")
+  @@index([requestId], map: "idx_req_property_request")
+  @@map("request_property")
+}
