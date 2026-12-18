@@ -1,5 +1,5 @@
 # ADR-005: Baseline only the two approved QC services
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18 | **Author:** Astra
 
 ## Context

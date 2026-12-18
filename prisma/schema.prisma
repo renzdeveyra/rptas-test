@@ -1,3 +1,4 @@
+// Quezon City Office of the City Assessor — services 1.1 and 2.1.
 generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
@@ -8,866 +9,566 @@ datasource db {
   provider = "postgresql"
 }
 
-// ---------------------------------------------------------------------------
-// ENUMS
-// ---------------------------------------------------------------------------
-
-enum SmvPropertyKind {
-  LAND
-  BUILDING
+enum UserType {
+  CITIZEN
+  PERSONNEL
 }
 
-enum BuildingConstructionType {
-  TYPE_I // Light materials
-  TYPE_II // Mixed/wood frame
-  TYPE_III // Masonry/concrete
-  TYPE_IV // Steel frame
-  TYPE_V // Reinforced concrete / fire-resistive
+enum Division {
+  OCA
+  PVSD
+  TMD
+  PAD
+  EDP
+  ARMD
+  ADMIN
 }
 
-/// Lifecycle status for certification requests (services 1–9).
-enum CertificationWorkflowStatus {
-  PENDING_SUBMISSION
-  DOCUMENTS_RECEIVED
-  RECORD_VERIFICATION
-  ORDER_OF_PAYMENT_ISSUED
-  AWAITING_PAYMENT
-  PAYMENT_RECEIVED
-  OFFICIAL_RECEIPT_ISSUED
-  OR_SUBMITTED
-  DOCUMENT_PROCESSING
-  INITIALS_AFFIXED
-  SIGNED
-  DRY_SEAL_STAMPED
-  RELEASED
-  FILED
-  REJECTED
+enum RoleCode {
+  CITIZEN_APPLICANT
+  OFFICE_AIDE
+  ADMIN_ASSISTANT
+  ASSESSMENT_CLERK_II
+  ASSESSMENT_CLERK_III
+  LAOO_EVALUATOR
+  TAX_MAPPER
+  DATA_CONTROLLER
+  COMPUTER_OPERATOR
+  SECTION_CHIEF
+  DIVISION_HEAD
+  ASST_CITY_ASSESSOR_OPS
+  CITY_ASSESSOR
+  SYSTEM_ADMIN
 }
 
-enum RequestType {
-  CERTIFICATION
-  TAX_DECLARATION
+enum ServiceCode {
+  TRANSFER @map("1.1")
+  CTC_TD   @map("2.1")
 }
 
-enum TaxDeclarationStatus {
-  ACTIVE
-  SUPERSEDED
-  CANCELLED
+enum SubmissionChannel {
+  ONLINE_PORTAL
+  ON_PREMISE_KIOSK
 }
 
-/// Lifecycle status for tax declaration requests (services 10–16).
-enum TaxDeclarationWorkflowStatus {
+enum RequestStatus {
   SUBMITTED
-  ROUTING_SLIP_ATTACHED
-  CLAIMING_STUB_ISSUED
-  ENCODED_IN_TRACKING
-  ASSIGNED_TO_APPRAISER
-  AUTHORITY_TO_INSPECT_READY
-  INSPECTION_SCHEDULED
-  INSPECTION_IN_PROGRESS
-  FAAS_PREPARED
-  TMCR_UPDATED
-  FAAS_APPROVED
-  FORWARDED_TO_IT
-  RPTAS_ENCODED
-  TAX_DECLARATION_PRINTED
-  APPRAISER_APPROVED
-  FINAL_SIGNED
+  HELD_FOR_SPECIAL_ROUTING
+  UNDER_EVALUATION
+  RETURNED_FOR_COMPLIANCE
+  DISCARDED_NON_COMPLIANCE
+  AWAITING_PAYMENT
+  STATION_1_MANUAL_FAAS
+  STATION_2_FAAS_ENCODED
+  STATION_3_FAAS_APPROVED
+  STATION_4_TD_NOA_PRINTED
+  STATION_5_PRE_APPROVED
+  STATION_6_APPROVED
+  STATION_6_APPROVED_AND_POSTED
   READY_FOR_RELEASE
   RELEASED
-  SCANNED_AND_FILED
-  CANCELLED
+  FORWARDED_FOR_MAILING
+  RECORD_AND_RPT_VERIFIED
+  ORDER_OF_PAYMENT_ISSUED
+  PAYMENT_VERIFIED
+  DOCUMENT_PRINTED
+  PRE_APPROVED
 }
 
-/// Inspection lifecycle for field appraisals.
-enum InspectionStatus {
-  SCHEDULED
-  IN_PROGRESS
-  COMPLETED
-  CANCELLED
-  RESCHEDULED
+enum FilingCapacity {
+  SELF
+  REPRESENTATIVE
+  CORPORATE_REPRESENTATIVE
 }
 
-/// Payment lifecycle.
-enum PaymentStatus {
-  ORDER_ISSUED
-  PAID
-  REFUNDED
-  VOIDED
-}
-
-/// Notification delivery channel.
-enum NotificationChannel {
-  SMS
-  EMAIL
-}
-
-/// Delivery status of a notification attempt.
-enum NotificationStatus {
-  QUEUED
-  SENT
-  FAILED
-}
-
-enum UserType {
-  PERSONNEL
-  CITIZEN
-}
-
-// ---------------------------------------------------------------------------
-// SHARED REQUEST BASE TABLE
-// ---------------------------------------------------------------------------
-
-/// Shared routing table that gives every request — certification or TD — a
-/// single uuid and tracking number. All polymorphic child tables FK here
-/// instead of pointing at two different tables, restoring DB-level referential
-/// integrity.
-///
-/// Insert order: service_request first → then the child row (same id).
-/// NestJS RequestsService wraps both inserts in a transaction.
-///
-/// request_type values: 'certification' | 'tax_declaration'
-model ServiceRequest {
-  id             String      @id @db.Uuid
-  /// Global unique tracking number — moved here from child tables so any
-  /// request can be looked up without knowing its type first.
-  trackingNumber String      @unique @map("tracking_number") @db.VarChar(80)
-  /// Discriminator — tells consumers which child table to join for full data.
-  requestType    RequestType @map("request_type")
-  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz
-
-  certificationRequest  CertificationRequest?
-  taxDeclarationRequest TaxDeclarationRequest?
-
-  requestProperties RequestProperty[]
-  documentUploads   DocumentUpload[]
-  documentOutputs   DocumentOutput[]
-  transactionLogs   TransactionLog[]
-  notifications     Notification[]
-
-  @@index([requestType], map: "idx_service_request_type")
-  @@map("service_request")
-}
-
-// ---------------------------------------------------------------------------
-// PERSONNEL & AUTH
-// ---------------------------------------------------------------------------
-
-model Role {
-  id              BigInt    @id @default(autoincrement())
-  title           String    @db.VarChar(100)
-  permissionsJson Json      @default("{}") @map("permissions_json")
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
-
-  personnel Personnel[]
-
-  @@map("role")
-}
-
-/// Soft-delete only — use deletedAt. Hard deletes will violate FK constraints
-/// on certification_record, faas_record, transaction_log, and others.
-/// Deactivated personnel retain their historical associations.
-model Personnel {
-  id            BigInt    @id @default(autoincrement())
-  userAccountId String?   @unique @map("user_account_id") @db.Uuid
-  roleId        BigInt    @map("role_id")
-  firstName     String    @map("first_name") @db.VarChar(80)
-  lastName      String    @map("last_name") @db.VarChar(80)
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
-
-  role Role         @relation(fields: [roleId], references: [id])
-  user UserAccount? @relation(fields: [userAccountId], references: [id])
-
-  certRequestsAssigned   CertificationRequest[]  @relation("AssignedStaff")
-  tdRequestsAssigned     TaxDeclarationRequest[] @relation("AssignedAppraiser")
-  certRecordsInitialed   CertificationRecord[]   @relation("InitialedBy")
-  certRecordsSigned      CertificationRecord[]   @relation("SignedBy")
-  certRecordsCreated     CertificationRecord[]   @relation("CertCreatedBy")
-  certRecordsUpdated     CertificationRecord[]   @relation("CertUpdatedBy")
-  faasRecordsAppraised   FaasRecord[]            @relation("Appraiser")
-  faasRecordsApproved    FaasRecord[]            @relation("ApprovedBy")
-  faasRecordsCreated     FaasRecord[]            @relation("FaasCreatedBy")
-  faasRecordsUpdated     FaasRecord[]            @relation("FaasUpdatedBy")
-  paymentsCollected      Payment[]
-  taxDeclarationsCreated TaxDeclaration[]        @relation("TdCreatedBy")
-  taxDeclarationsUpdated TaxDeclaration[]        @relation("TdUpdatedBy")
-  tdLineageCreated       TdLineage[]             @relation("LineageCreatedBy")
-  tdLineageUpdated       TdLineage[]             @relation("LineageUpdatedBy")
-  transactionLogs        TransactionLog[]
-  notifications          Notification[]
-  propertyInspections    PropertyInspection[]
-
-  @@index([roleId], map: "idx_personnel_role")
-  @@map("personnel")
-}
-
-model CitizenProfile {
-  id            BigInt  @id @default(autoincrement())
-  userAccountId String  @unique @map("user_account_id") @db.Uuid
-  ownerId       BigInt? @unique @map("owner_id") // Optional link to PropertyOwner [cite: 23]
-
-  user        UserAccount    @relation(fields: [userAccountId], references: [id], onDelete: Cascade)
-  owner       PropertyOwner? @relation(fields: [ownerId], references: [id])
-  requestorId BigInt?        @unique @map("requestor_id")
-  requestor   Requestor?     @relation(fields: [requestorId], references: [id])
-
-  @@map("citizen_profile")
-}
-
+// SQL: UNIQUE INDEX ON user_account(identifier) WHERE deleted_at IS NULL.
 model UserAccount {
-  id           String    @id @default(uuid()) @db.Uuid
-  identifier   String    @unique @db.VarChar(150)
-  passwordHash String    @map("password_hash") @db.VarChar(255)
-  userType     UserType  @map("user_type") // Use the Enum for stricter type safety
-  isActive     Boolean   @default(true) @map("is_active")
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
-
-  // Relations
+  id              String           @id @default(uuid()) @db.Uuid
+  identifier      String
+  passwordHash    String           @map("password_hash")
+  userType        UserType         @map("user_type")
+  isActive        Boolean          @default(true) @map("is_active")
+  deletedAt       DateTime?        @map("deleted_at") @db.Timestamptz
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz
   personnel       Personnel?
   citizenProfile  CitizenProfile?
   transactionLogs TransactionLog[]
+  uploads         DocumentUpload[]
 
   @@map("user_account")
 }
 
-// ---------------------------------------------------------------------------
-// PROPERTY OWNER & REQUESTOR
-// ---------------------------------------------------------------------------
+// QC reference: permissions and stations come only from the matrix by code.
+// SQL CHECK: division null only for CITIZEN_APPLICANT; enforce code/division pairs.
+model Role {
+  id        String           @id @default(uuid()) @db.Uuid
+  code      RoleCode         @unique
+  division  Division?
+  personnel Personnel[]
+  citizens  CitizenProfile[]
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([id, division])
+  @@map("role")
+}
+
+model Personnel {
+  id                   String                @id @default(uuid()) @db.Uuid
+  userAccountId        String                @unique @map("user_account_id") @db.Uuid
+  roleId               String                @map("role_id") @db.Uuid
+  division             Division
+  firstName            String                @map("first_name")
+  lastName             String                @map("last_name")
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz
+  user                 UserAccount           @relation(fields: [userAccountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  role                 Role                  @relation(fields: [roleId, division], references: [id, division], onDelete: Restrict, onUpdate: Restrict)
+  transactionLogs      TransactionLog[]
+  rptChecks            ServiceRequest[]      @relation("RptVerification")
+  routingClearances    ServiceRequest[]      @relation("RoutingClearance")
+  orders               Payment[]             @relation("Issuer")
+  verifications        Payment[]             @relation("Verifier")
+  certifications       CertificationRecord[]
+  preparedSheets       FaasRecord[]          @relation("Preparer")
+  approvedSheets       FaasRecord[]          @relation("Reviewer")
+  approvedDeclarations TaxDeclaration[]      @relation("TdApproval")
+  postedDeclarations   TaxDeclaration[]      @relation("TdPosting")
+
+  @@index([userAccountId])
+  @@index([roleId, division])
+  @@index([division, roleId])
+  @@map("personnel")
+}
+
+// Validate matching account type and CITIZEN_APPLICANT role in the identity transaction.
+model CitizenProfile {
+  id            String      @id @default(uuid()) @db.Uuid
+  userAccountId String      @unique @map("user_account_id") @db.Uuid
+  roleId        String      @map("role_id") @db.Uuid
+  user          UserAccount @relation(fields: [userAccountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  role          Role        @relation(fields: [roleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  requestors    Requestor[]
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([userAccountId])
+  @@index([roleId])
+  @@map("citizen_profile")
+}
+
+// Filing identity, not authority. Unlinked kiosk contacts confer no account access.
+model Requestor {
+  id               String           @id @default(uuid()) @db.Uuid
+  citizenProfileId String?          @map("citizen_profile_id") @db.Uuid
+  citizenProfile   CitizenProfile?  @relation(fields: [citizenProfileId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  firstName        String           @map("first_name")
+  lastName         String           @map("last_name")
+  middleName       String?          @map("middle_name")
+  contactNumber    String?          @map("contact_number")
+  email            String?
+  address          String?
+  requests         ServiceRequest[]
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([citizenProfileId])
+  @@map("requestor")
+}
+
+// QC service catalog; channel, requirements and SLA keyed by code in qc-services.json.
+model ServiceType {
+  id           String           @id @default(uuid()) @db.Uuid
+  code         ServiceCode      @unique
+  leadDivision Division         @map("lead_division")
+  serviceFees  ServiceFee[]
+  requests     ServiceRequest[]
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([leadDivision])
+  @@map("service_type")
+}
+
+// One matching subtype and service-specific transitions per transaction. SQL CHECK:
+// rptPaymentVerified iff both verification fields present. Authority = uploads on this request.
+model ServiceRequest {
+  id                        String                 @id @default(uuid()) @db.Uuid
+  trackingNumber            String                 @unique @map("tracking_number")
+  serviceTypeId             String                 @map("service_type_id") @db.Uuid
+  requestorId               String                 @map("requestor_id") @db.Uuid
+  ownerId                   String                 @map("owner_id") @db.Uuid
+  sourceTdId                String                 @map("source_td_id") @db.Uuid
+  propertyId                String                 @map("property_id") @db.Uuid
+  capacity                  FilingCapacity
+  channel                   SubmissionChannel
+  status                    RequestStatus          @default(SUBMITTED)
+  specialRoutingReason      String?                @map("special_routing_reason")
+  specialRoutingClearedAt   DateTime?              @map("special_routing_cleared_at") @db.Timestamptz
+  specialRoutingClearedById String?                @map("special_routing_cleared_by_id") @db.Uuid
+  specialRoutingClearedBy   Personnel?             @relation("RoutingClearance", fields: [specialRoutingClearedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  // Initial receipt, never reset on resubmission. Log each deficiency cycle separately.
+  submittedAt               DateTime               @map("submitted_at") @db.Timestamptz
+  documentsCompletedAt      DateTime?              @map("documents_completed_at") @db.Timestamptz
+  deficiencyRemarks         String?                @map("deficiency_remarks")
+  complianceNotifiedAt      DateTime?              @map("compliance_notified_at") @db.Timestamptz
+  complianceDueAt           DateTime?              @map("compliance_due_at") @db.Timestamptz
+  rptPaymentVerified        Boolean                @default(false) @map("rpt_payment_verified")
+  rptVerifiedAt             DateTime?              @map("rpt_verified_at") @db.Timestamptz
+  rptVerifiedById           String?                @map("rpt_verified_by_id") @db.Uuid
+  createdAt                 DateTime               @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                 DateTime               @updatedAt @map("updated_at") @db.Timestamptz
+  serviceType               ServiceType            @relation(fields: [serviceTypeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  requestor                 Requestor              @relation(fields: [requestorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  owner                     PropertyOwner          @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sourceTd                  TaxDeclaration         @relation(fields: [sourceTdId, propertyId], references: [id, propertyId], onDelete: Restrict, onUpdate: Restrict)
+  property                  Property               @relation(fields: [propertyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  rptVerifiedBy             Personnel?             @relation("RptVerification", fields: [rptVerifiedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  certificationRequest      CertificationRequest?
+  taxDeclarationRequest     TaxDeclarationRequest?
+  payments                  Payment[]
+  documentUploads           DocumentUpload[]
+  documentOutputs           DocumentOutput[]
+  transactionLogs           TransactionLog[]
+
+  @@index([serviceTypeId, status, submittedAt])
+  @@index([requestorId, submittedAt])
+  @@index([ownerId])
+  @@index([propertyId])
+  @@index([sourceTdId, propertyId])
+  @@index([specialRoutingClearedById])
+  @@index([rptVerifiedById])
+  @@index([status, complianceDueAt])
+  @@map("service_request")
+}
+
+// SQL CHECK copy_count > 0. Resolve the specific existing TD before verification.
+model CertificationRequest {
+  id                  String               @id @db.Uuid
+  serviceRequest      ServiceRequest       @relation(fields: [id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  copyCount           Int                  @map("copy_count")
+  certificationRecord CertificationRecord?
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([id])
+  @@map("certification_request")
+}
+
+// Title evidence may be incomplete at intake; require before penalty assessment.
+model TaxDeclarationRequest {
+  id                    String         @id @db.Uuid
+  serviceRequest        ServiceRequest @relation(fields: [id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tctNumber             String?        @map("tct_number")
+  tctIssuedAt           DateTime?      @map("tct_issued_at") @db.Date
+  // Supported by an Acknowledgement Slip or EPEB number; overrides issuance for the 60-day clock.
+  rdReleasedAt          DateTime?      @map("rd_released_at") @db.Date
+  rdReleaseReference    String?        @map("rd_release_reference")
+  deedDate              DateTime?      @map("deed_date") @db.Date
+  ecarNumber            String?        @map("ecar_number")
+  faasRecord            FaasRecord?
+  scheduledReleaseAt    DateTime?      @map("scheduled_release_at") @db.Timestamptz
+  mailDueAt             DateTime?      @map("mail_due_at") @db.Timestamptz
+  forwardedForMailingAt DateTime?      @map("forwarded_for_mailing_at") @db.Timestamptz
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([id])
+  @@index([forwardedForMailingAt, mailDueAt])
+  @@map("tax_declaration_request")
+}
+
+enum FeeCode {
+  LATE_FILING_PENALTY
+  SECRETARY_FEE_CTC_TD
+}
+
+enum FeeUnit {
+  REQUEST
+  COPY
+}
+
+enum PaymentStatus {
+  ORDER_ISSUED
+  OR_VERIFIED
+}
+
+model ServiceFee {
+  id              String           @id @default(uuid()) @db.Uuid
+  serviceTypeId   String           @map("service_type_id") @db.Uuid
+  code            FeeCode
+  amount          Decimal          @db.Decimal(15, 2)
+  perUnit         FeeUnit          @map("per_unit")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  serviceType     ServiceType      @relation(fields: [serviceTypeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  paymentFeeLines PaymentFeeLine[]
+
+  @@unique([serviceTypeId, code])
+  @@index([serviceTypeId])
+  @@map("service_fee")
+}
+
+// SQL CHECK: OR number, verifier and time all present only for OR_VERIFIED.
+model Payment {
+  id                String           @id @default(uuid()) @db.Uuid
+  requestId         String           @map("request_id") @db.Uuid
+  orderOfPaymentNo  String           @unique @map("order_of_payment_no")
+  issuedById        String           @map("issued_by_id") @db.Uuid
+  issuedAt          DateTime         @map("issued_at") @db.Timestamptz
+  officialReceiptNo String?          @unique @map("official_receipt_no")
+  verifiedById      String?          @map("verified_by_id") @db.Uuid
+  verifiedAt        DateTime?        @map("verified_at") @db.Timestamptz
+  amount            Decimal          @db.Decimal(15, 2)
+  status            PaymentStatus    @default(ORDER_ISSUED)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  request           ServiceRequest   @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  issuedBy          Personnel        @relation("Issuer", fields: [issuedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  verifiedBy        Personnel?       @relation("Verifier", fields: [verifiedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  feeLines          PaymentFeeLine[]
+
+  @@index([requestId, status])
+  @@index([issuedById])
+  @@index([verifiedById])
+  @@map("payment")
+}
+
+// Immutable price snapshot. Compute in issuing transaction, not a generated column.
+// SQL CHECK (quantity > 0 AND unit_amount > 0 AND line_total = quantity * unit_amount).
+model PaymentFeeLine {
+  paymentId  String     @map("payment_id") @db.Uuid
+  feeId      String     @map("fee_id") @db.Uuid
+  quantity   Int
+  unitAmount Decimal    @map("unit_amount") @db.Decimal(15, 2)
+  lineTotal  Decimal    @map("line_total") @db.Decimal(15, 2)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  payment    Payment    @relation(fields: [paymentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  fee        ServiceFee @relation(fields: [feeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([paymentId, feeId])
+  @@index([paymentId])
+  @@index([feeId])
+  @@map("payment_fee_line")
+}
+
+model CertificationRecord {
+  id                  String               @id @default(uuid()) @db.Uuid
+  requestId           String               @unique @map("request_id") @db.Uuid
+  certificationNumber String?              @map("certification_number")
+  printedAt           DateTime             @map("printed_at") @db.Timestamptz
+  preApprovedById     String?              @map("pre_approved_by_id") @db.Uuid
+  preApprovedAt       DateTime?            @map("pre_approved_at") @db.Timestamptz
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  request             CertificationRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  preApprovedBy       Personnel?           @relation(fields: [preApprovedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  documentOutputs     DocumentOutput[]
+
+  @@index([requestId])
+  @@index([preApprovedById])
+  @@map("certification_record")
+}
 
 model PropertyOwner {
-  id            BigInt    @id @default(autoincrement())
-  ownerType     String    @map("owner_type") @db.VarChar(20)
-  firstName     String?   @map("first_name") @db.VarChar(80)
-  lastName      String?   @map("last_name") @db.VarChar(80)
-  middleName    String?   @map("middle_name") @db.VarChar(80)
-  companyName   String?   @map("company_name") @db.VarChar(150)
-  tin           String?   @db.VarChar(30)
-  contactNumber String?   @map("contact_number") @db.VarChar(20)
-  email         String?   @db.VarChar(100)
-  address       String?
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
-
-  citizenProfile CitizenProfile?
-
-  properties             Property[]
-  requestors             Requestor[]
-  certificationRequests  CertificationRequest[]
-  taxDeclarationRequests TaxDeclarationRequest[]
+  id           String           @id @default(uuid()) @db.Uuid
+  ownerType    String           @map("owner_type")
+  firstName    String?          @map("first_name")
+  middleName   String?          @map("middle_name")
+  lastName     String?          @map("last_name")
+  companyName  String?          @map("company_name")
+  tin          String
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  requests     ServiceRequest[]
+  declarations TaxDeclaration[]
+  properties   Property[]
 
   @@map("property_owner")
 }
 
-/// Person physically filing the request. May be the owner or an authorised rep.
-/// is_representative + represented_owner_id + auth_document_* cover the
-/// representative case — no separate representative_id FK needed on the request.
-model Requestor {
-  id                    BigInt   @id @default(autoincrement())
-  firstName             String   @map("first_name") @db.VarChar(80)
-  lastName              String   @map("last_name") @db.VarChar(80)
-  middleName            String?  @map("middle_name") @db.VarChar(80)
-  companyName           String?  @map("company_name") @db.VarChar(150)
-  contactNumber         String?  @map("contact_number") @db.VarChar(20)
-  email                 String?  @db.VarChar(100)
-  address               String?
-  isRepresentative      Boolean  @default(false) @map("is_representative")
-  representedOwnerId    BigInt?  @map("represented_owner_id")
-  authDocumentType      String?  @map("auth_document_type") @db.VarChar(60)
-  authDocumentReference String?  @map("auth_document_reference") @db.VarChar(100)
-  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz
-
-  citizenProfile CitizenProfile?
-
-  representedOwner       PropertyOwner?          @relation(fields: [representedOwnerId], references: [id])
-  certificationRequests  CertificationRequest[]
-  taxDeclarationRequests TaxDeclarationRequest[]
-
-  @@index([representedOwnerId], map: "idx_requestor_owner")
-  @@map("requestor")
+enum PropertyKind {
+  LAND
+  BUILDING
+  MACHINERY
+  OTHER
 }
 
-// ---------------------------------------------------------------------------
-// PROPERTY
-// ---------------------------------------------------------------------------
-
 model Property {
-  id            BigInt    @id @default(autoincrement())
-  ownerId       BigInt    @map("owner_id")
-  pin           String?   @unique @db.VarChar(30)
-  propertyType  String    @map("property_type") @db.VarChar(50)
-  // classification, subClassification, actualUse removed — they live on TaxDeclaration
-  taxability    String?   @db.VarChar(20)
-  streetAddress String?   @map("street_address")
-  barangay      String?   @db.VarChar(100)
-  municipality  String?   @db.VarChar(100)
-  province      String?   @db.VarChar(100)
-  boundaries    String?
-  parcelNumber  String?   @map("parcel_number") @db.VarChar(50)
-  surveyNumber  String?   @map("survey_number") @db.VarChar(50)
-  lotNumber     String?   @map("lot_number") @db.VarChar(50)
-  blockNumber   String?   @map("block_number") @db.VarChar(50)
-  titleNumber   String?   @map("title_number") @db.VarChar(100)
-  lotAreaSqm    Decimal?  @map("lot_area_sqm") @db.Decimal(12, 2)
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
+  id              String           @id @default(uuid()) @db.Uuid
+  ownerId         String           @map("owner_id") @db.Uuid
+  pin             String           @unique
+  propertyType    PropertyKind     @map("property_type")
+  streetAddress   String           @map("street_address")
+  barangay        String
+  district        String
+  city            String
+  boundaries      String
+  lotAreaSqm      Decimal?         @map("lot_area_sqm") @db.Decimal(15, 2)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  owner           PropertyOwner    @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  taxDeclarations TaxDeclaration[]
+  requests        ServiceRequest[]
 
-  owner             PropertyOwner         @relation(fields: [ownerId], references: [id])
-  taxDeclarations   TaxDeclaration[]
-  taxMaps           TaxMap[]
-  requestProperties RequestProperty[]
-  improvements      PropertyImprovement[]
-  stakeholders      PropertyStakeholder[]
-
+  @@index([ownerId])
   @@map("property")
 }
 
-/// Buildings, machinery, and other structures on a property.
-/// A single property may have multiple improvements of different kinds.
-model PropertyImprovement {
-  id         BigInt @id @default(autoincrement())
-  propertyId BigInt @map("property_id")
-
-  tdId  BigInt? @map("td_id") // legal/taxation relationship — add
-  smvId BigInt? @map("smv_id") // null for machinery; FK to building SMV
-
-  /// improvementType values: 'Building' | 'Machinery' | 'OtherImprovement'
-  improvementType   String    @map("improvement_type") @db.VarChar(30)
-  description       String?   @db.VarChar(255)
-  /// For buildings: structural type (e.g. 'Type I' – 'Type V').
-  structuralType    String?   @map("structural_type") @db.VarChar(50)
-  actualUse         String?   @map("actual_use") @db.VarChar(80)
-  floorAreaSqm      Decimal?  @map("floor_area_sqm") @db.Decimal(12, 2)
-  numberOfFloors    Int?      @map("number_of_floors") @db.SmallInt
-  yearBuilt         Int?      @map("year_built") @db.SmallInt
-  yearAcquired      Int?      @map("year_acquired") @db.SmallInt
-  /// Replacement cost or acquisition cost, pre-depreciation.
-  costAmount        Decimal?  @map("cost_amount") @db.Decimal(15, 2)
-  depreciationRate  Decimal?  @map("depreciation_rate") @db.Decimal(5, 4)
-  depreciatedValue  Decimal?  @map("depreciated_value") @db.Decimal(15, 2)
-  marketValue       Decimal?  @map("market_value") @db.Decimal(15, 2)
-  assessedValue     Decimal?  @map("assessed_value") @db.Decimal(15, 2)
-  /// For machinery: make, model, serial number.
-  machineryMake     String?   @map("machinery_make") @db.VarChar(100)
-  machineryModel    String?   @map("machinery_model") @db.VarChar(100)
-  machinerySerialNo String?   @map("machinery_serial_no") @db.VarChar(100)
-  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
-
-  property Property        @relation(fields: [propertyId], references: [id])
-  taxDecl  TaxDeclaration? @relation(fields: [tdId], references: [id])
-  smvRate  RefSmvRate?     @relation(fields: [smvId], references: [id])
-
-  @@index([propertyId], map: "idx_improvement_property")
-  @@map("property_improvement")
-}
-
-/// Links a request to one or more subject properties.
-/// requestId FKs to service_request — DB integrity now guaranteed.
-/// role values: 'Subject' | 'Source' | 'ResultingLot'
-model RequestProperty {
-  requestId  String @map("request_id") @db.Uuid
-  propertyId BigInt @map("property_id")
-  role       String @default("Subject") @db.VarChar(20)
-
-  request  ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  property Property       @relation(fields: [propertyId], references: [id])
-
-  @@id([requestId, propertyId])
-  @@index([propertyId], map: "idx_req_property_prop")
-  @@index([requestId], map: "idx_req_property_request")
-  @@map("request_property")
-}
-
-/// Administrators and beneficial users of a property — separate from the declared owner.
-/// The RPIS data-sharing spec requires their names and TINs alongside the owner's TIN.
-/// stakeholderType values: 'Administrator' | 'BeneficialUser'
-model PropertyStakeholder {
-  id              BigInt    @id @default(autoincrement())
-  propertyId      BigInt    @map("property_id")
-  stakeholderType String    @map("stakeholder_type") @db.VarChar(20)
-  firstName       String?   @map("first_name") @db.VarChar(80)
-  lastName        String?   @map("last_name") @db.VarChar(80)
-  middleName      String?   @map("middle_name") @db.VarChar(80)
-  companyName     String?   @map("company_name") @db.VarChar(150)
-  tin             String?   @db.VarChar(30)
-  contactNumber   String?   @map("contact_number") @db.VarChar(20)
-  email           String?   @db.VarChar(100)
-  address         String?
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
-
-  property Property @relation(fields: [propertyId], references: [id])
-
-  @@index([propertyId], map: "idx_stakeholder_property")
-  @@map("property_stakeholder")
-}
-
-// ---------------------------------------------------------------------------
-// SERVICE TYPE & FEES
-// ---------------------------------------------------------------------------
-
-model ServiceType {
-  id                        BigInt    @id @default(autoincrement())
-  name                      String    @db.VarChar(200)
-  category                  String    @db.VarChar(50)
-  requiresFieldInspection   Boolean   @default(false) @map("requires_field_inspection")
-  baseProcessingTimeMinutes Int?      @map("base_processing_time_minutes")
-  requirementsJson          Json      @default("[]") @map("requirements_json")
-  createdAt                 DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt                 DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  deletedAt                 DateTime? @map("deleted_at") @db.Timestamptz
-
-  serviceFees            ServiceFee[]
-  certificationRequests  CertificationRequest[]
-  taxDeclarationRequests TaxDeclarationRequest[]
-
-  @@map("service_type")
-}
-
-model ServiceFee {
-  id            BigInt   @id @default(autoincrement())
-  serviceTypeId BigInt   @map("service_type_id")
-  feeLabel      String   @map("fee_label") @db.VarChar(100)
-  amount        Decimal  @db.Decimal(12, 2)
-  appliesTo     String   @default("All") @map("applies_to") @db.VarChar(50)
-  perUnit       String   @default("Request") @map("per_unit") @db.VarChar(50)
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
-
-  serviceType     ServiceType      @relation(fields: [serviceTypeId], references: [id], onDelete: Cascade)
-  paymentFeeLines PaymentFeeLine[]
-
-  @@index([serviceTypeId], map: "idx_fee_service")
-  @@map("service_fee")
-}
-
-// ---------------------------------------------------------------------------
-// CERTIFICATION REQUEST  (services 1–9)
-// ---------------------------------------------------------------------------
-
-/// id is NOT self-generated — it is supplied by the parent service_request row.
-/// tracking_number has moved to service_request.
-/// representative_id dropped — use requestor.is_representative instead.
-model CertificationRequest {
-  /// Shares its PK with service_request — supplied, not generated.
-  id                String                      @id @db.Uuid
-  serviceTypeId     BigInt                      @map("service_type_id")
-  /// Denormalised display label alongside service_type_id.
-  certificationType String                      @map("certification_type") @db.VarChar(150)
-  status            CertificationWorkflowStatus @default(PENDING_SUBMISSION)
-  clientId          BigInt                      @map("client_id")
-  requestorId       BigInt?                     @map("requestor_id")
-  assignedStaffId   BigInt?                     @map("assigned_staff_id")
-  tctNumber         String?                     @map("tct_number") @db.VarChar(100)
-  issuedAt          DateTime?                   @map("issued_at") @db.Timestamptz
-  createdAt         DateTime                    @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime                    @updatedAt @map("updated_at") @db.Timestamptz
-
-  serviceRequest ServiceRequest @relation(fields: [id], references: [id], onDelete: Cascade)
-  serviceType    ServiceType    @relation(fields: [serviceTypeId], references: [id])
-  client         PropertyOwner  @relation(fields: [clientId], references: [id])
-  requestor      Requestor?     @relation(fields: [requestorId], references: [id])
-  assignedStaff  Personnel?     @relation("AssignedStaff", fields: [assignedStaffId], references: [id])
-
-  payment             Payment?
-  certificationRecord CertificationRecord?
-
-  @@index([clientId], map: "idx_cert_request_client")
-  @@index([serviceTypeId], map: "idx_cert_request_service_type")
-  @@index([requestorId], map: "idx_cert_request_requestor")
-  @@index([status], map: "idx_cert_request_status")
-  @@map("certification_request")
-}
-
-// ---------------------------------------------------------------------------
-// TAX DECLARATION REQUEST  (services 10–16)
-// ---------------------------------------------------------------------------
-
-model RefSmvRate {
-  id               BigInt                    @id @default(autoincrement())
-  ordinanceNo      String                    @map("ordinance_no") @db.VarChar(80)
-  propertyKind     SmvPropertyKind           @map("property_kind")
-  // For LAND rows: e.g. 'R1', 'C2', 'A1'
-  classCode        String?                   @map("class_code") @db.VarChar(20)
-  // For BUILDING rows: TYPE_I through TYPE_V
-  constructionType BuildingConstructionType? @map("construction_type")
-  baseUnitValue    Decimal                   @map("base_unit_value") @db.Decimal(15, 2)
-  unitOfMeasure    String                    @map("unit_of_measure") @db.VarChar(20)
-  effectiveFrom    DateTime                  @map("effective_from") @db.Date
-  effectiveTo      DateTime?                 @map("effective_to") @db.Date
-  isCurrent        Boolean                   @default(false) @map("is_current")
-  createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz
-
-  taxDeclarations TaxDeclaration[]
-  improvements    PropertyImprovement[]
-
-  @@index([propertyKind, classCode], map: "idx_smv_land_class")
-  @@index([propertyKind, constructionType], map: "idx_smv_building_type")
-  @@index([isCurrent], map: "idx_smv_current")
-  @@map("ref_smv_rate")
-}
-
-/// id is NOT self-generated — it is supplied by the parent service_request row.
-/// tracking_number has moved to service_request.
-model TaxDeclarationRequest {
-  /// Shares its PK with service_request — supplied, not generated.
-  id                      String                       @id @db.Uuid
-  serviceTypeId           BigInt                       @map("service_type_id")
-  /// Denormalised display label alongside service_type_id.
-  transactionType         String                       @map("transaction_type") @db.VarChar(100)
-  status                  TaxDeclarationWorkflowStatus @default(SUBMITTED)
-  claimingStubNumber      String?                      @map("claiming_stub_number") @db.VarChar(50)
-  routingSlipNumber       String?                      @map("routing_slip_number") @db.VarChar(80)
-  clientId                BigInt                       @map("client_id")
-  requestorId             BigInt?                      @map("requestor_id")
-  assignedAppraiserId     BigInt?                      @map("assigned_appraiser_id")
-  tctNumber               String?                      @map("tct_number") @db.VarChar(100)
-  propertyAddress         String?                      @map("property_address")
-  taxDeclarationNumber    String?                      @map("tax_declaration_number") @db.VarChar(50)
-  newTaxDeclarationNumber String?                      @map("new_tax_declaration_number") @db.VarChar(50)
-  authorityToInspectNo    String?                      @map("authority_to_inspect_no") @db.VarChar(50)
-  eCARNumber              String?                      @map("ecar_number") @db.VarChar(100)
-  cityAssessorApprovedAt  DateTime?                    @map("city_assessor_approved_at") @db.Timestamptz
-  finalSignatureAt        DateTime?                    @map("final_signature_at") @db.Timestamptz
-  releasedAt              DateTime?                    @map("released_at") @db.Timestamptz
-  createdAt               DateTime                     @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt               DateTime                     @updatedAt @map("updated_at") @db.Timestamptz
-
-  serviceRequest    ServiceRequest @relation(fields: [id], references: [id], onDelete: Cascade)
-  serviceType       ServiceType    @relation(fields: [serviceTypeId], references: [id])
-  client            PropertyOwner  @relation(fields: [clientId], references: [id])
-  requestor         Requestor?     @relation(fields: [requestorId], references: [id])
-  assignedAppraiser Personnel?     @relation("AssignedAppraiser", fields: [assignedAppraiserId], references: [id])
-
-  faasRecord FaasRecord?
-
-  @@index([clientId], map: "idx_td_request_client")
-  @@index([serviceTypeId], map: "idx_td_request_service_type")
-  @@index([requestorId], map: "idx_td_request_requestor")
-  @@index([status], map: "idx_td_request_status")
-  @@map("tax_declaration_request")
-}
-
-// ---------------------------------------------------------------------------
-// PAYMENT  (certification requests only — TD services are free)
-// ---------------------------------------------------------------------------
-
-model Payment {
-  id                BigInt        @id @default(autoincrement())
-  requestId         String        @unique @map("request_id") @db.Uuid
-  orderOfPaymentNo  String?       @map("order_of_payment_no") @db.VarChar(50)
-  officialReceiptNo String?       @unique @map("official_receipt_no") @db.VarChar(50)
-  amount            Decimal?      @db.Decimal(12, 2)
-  paymentMethod     String?       @map("payment_method") @db.VarChar(50)
-  collectorId       BigInt?       @map("collector_id")
-  status            PaymentStatus @default(ORDER_ISSUED)
-  paidAt            DateTime?     @map("paid_at") @db.Timestamptz
-  deletedAt         DateTime?     @map("deleted_at") @db.Timestamptz
-
-  request   CertificationRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  collector Personnel?           @relation(fields: [collectorId], references: [id])
-  feeLines  PaymentFeeLine[]
-
-  @@index([collectorId], map: "idx_payment_collector")
-  @@map("payment")
-}
-
-/// line_total is a generated column — managed via raw migration, not Prisma.
-model PaymentFeeLine {
-  paymentId  BigInt  @map("payment_id")
-  feeId      BigInt  @map("fee_id")
-  quantity   Int     @default(1) @db.SmallInt
-  unitAmount Decimal @map("unit_amount") @db.Decimal(12, 2)
-  lineTotal  Decimal @map("line_total") @db.Decimal(12, 2)
-
-  payment Payment    @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  fee     ServiceFee @relation(fields: [feeId], references: [id])
-
-  @@id([paymentId, feeId])
-  @@index([feeId], map: "idx_pay_fee_line_fee")
-  @@map("payment_fee_line")
-}
-
-// ---------------------------------------------------------------------------
-// CERTIFICATION RECORD  (output for services 1–9)
-// ---------------------------------------------------------------------------
-
-model CertificationRecord {
-  id                  BigInt    @id @default(autoincrement())
-  requestId           String    @unique @map("request_id") @db.Uuid
-  certificationType   String    @map("certification_type") @db.VarChar(150)
-  certificationNumber String?   @map("certification_number") @db.VarChar(80)
-  copyCount           Int       @default(1) @map("copy_count") @db.SmallInt
-  drySealAffixed      Boolean   @default(false) @map("dry_seal_affixed")
-  drySealAffixedAt    DateTime? @map("dry_seal_affixed_at") @db.Timestamptz
-  initialedById       BigInt?   @map("initialed_by")
-  initialedAt         DateTime? @map("initialed_at") @db.Timestamptz
-  signedById          BigInt?   @map("signed_by")
-  signedAt            DateTime? @map("signed_at") @db.Timestamptz
-  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  createdById         BigInt?   @map("created_by")
-  updatedById         BigInt?   @map("updated_by")
-
-  request     CertificationRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  initialedBy Personnel?           @relation("InitialedBy", fields: [initialedById], references: [id])
-  signedBy    Personnel?           @relation("SignedBy", fields: [signedById], references: [id])
-  createdBy   Personnel?           @relation("CertCreatedBy", fields: [createdById], references: [id])
-  updatedBy   Personnel?           @relation("CertUpdatedBy", fields: [updatedById], references: [id])
-
+model FaasRecord {
+  id              String                @id @default(uuid()) @db.Uuid
+  requestId       String                @unique @map("request_id") @db.Uuid
+  faasSheetNumber String?               @map("faas_sheet_number")
+  marketValue     Decimal?              @map("market_value") @db.Decimal(15, 2)
+  assessedValue   Decimal?              @map("assessed_value") @db.Decimal(15, 2)
+  appraiserId     String                @map("appraiser_id") @db.Uuid
+  approvedById    String?               @map("approved_by_id") @db.Uuid
+  approvedAt      DateTime?             @map("approved_at") @db.Timestamptz
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz
+  request         TaxDeclarationRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  appraiser       Personnel             @relation("Preparer", fields: [appraiserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approvedBy      Personnel?            @relation("Reviewer", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  taxDeclaration  TaxDeclaration?
   documentOutputs DocumentOutput[]
 
-  @@index([signedById], map: "idx_cert_record_signer")
-  @@index([createdById], map: "idx_certification_record_created_by")
-  @@map("certification_record")
-}
-
-// ---------------------------------------------------------------------------
-// FAAS RECORD  (output for services 10–16, except service 14)
-// ---------------------------------------------------------------------------
-
-/// Not created for service 14 (Land Simple Transfer — no inspection).
-model FaasRecord {
-  id                BigInt    @id @default(autoincrement())
-  requestId         String?   @unique @map("request_id") @db.Uuid
-  inspectionDate    DateTime? @map("inspection_date") @db.Date
-  faasSheetNumber   String?   @map("faas_sheet_number") @db.VarChar(50)
-  marketValue       Decimal?  @map("market_value") @db.Decimal(15, 2)
-  assessedValue     Decimal?  @map("assessed_value") @db.Decimal(15, 2)
-  faasSheetFilePath String?   @map("faas_sheet_file_path") @db.VarChar(500)
-  appraiserId       BigInt?   @map("appraiser_id")
-  approvedById      BigInt?   @map("approved_by")
-  approvedAt        DateTime? @map("approved_at") @db.Timestamptz
-  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  createdById       BigInt?   @map("created_by")
-  updatedById       BigInt?   @map("updated_by")
-
-  request    TaxDeclarationRequest? @relation(fields: [requestId], references: [id])
-  appraiser  Personnel?             @relation("Appraiser", fields: [appraiserId], references: [id])
-  approvedBy Personnel?             @relation("ApprovedBy", fields: [approvedById], references: [id])
-  createdBy  Personnel?             @relation("FaasCreatedBy", fields: [createdById], references: [id])
-  updatedBy  Personnel?             @relation("FaasUpdatedBy", fields: [updatedById], references: [id])
-
-  inspection     PropertyInspection?
-  taxDeclaration TaxDeclaration[]
-
-  @@index([createdById], map: "idx_faas_record_created_by")
+  @@index([requestId])
+  @@index([appraiserId])
+  @@index([approvedById])
   @@map("faas_record")
 }
 
-model PropertyInspection {
-  id                   BigInt           @id @default(autoincrement())
-  faasRecordId         BigInt           @unique @map("faas_record_id")
-  inspectorId          BigInt?          @map("inspector_id")
-  /// Authority-to-Inspect document number, mirroring the field on TaxDeclarationRequest.
-  authorityToInspectNo String?          @map("authority_to_inspect_no") @db.VarChar(50)
-  status               InspectionStatus @default(SCHEDULED)
-  scheduledDate        DateTime?        @map("scheduled_date") @db.Date
-  scheduledTimeStart   DateTime?        @map("scheduled_time_start") @db.Timetz
-  scheduledTimeEnd     DateTime?        @map("scheduled_time_end") @db.Timetz
-  actualDate           DateTime?        @map("actual_date") @db.Date
-  actualTimeStart      DateTime?        @map("actual_time_start") @db.Timetz
-  actualTimeEnd        DateTime?        @map("actual_time_end") @db.Timetz
-  /// Reason for rescheduling or cancellation, if applicable.
-  cancellationReason   String?          @map("cancellation_reason")
-  remarks              String?
-  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz
-
-  faasRecord FaasRecord @relation(fields: [faasRecordId], references: [id], onDelete: Cascade)
-  inspector  Personnel? @relation(fields: [inspectorId], references: [id])
-
-  @@index([inspectorId], map: "idx_inspection_inspector")
-  @@index([scheduledDate], map: "idx_inspection_date")
-  @@map("property_inspection")
+enum Taxability {
+  TAXABLE
+  EXEMPT
 }
 
-// ---------------------------------------------------------------------------
-// TAX DECLARATION & TAX MAP
-// ---------------------------------------------------------------------------
+enum TaxDeclarationStatus {
+  DRAFT
+  APPROVED
+  ACTIVE
+  SUPERSEDED
+}
 
+// SQL CHECK: EXEMPT requires category and proof; quarter 1..4. Non-drafts require
+// approved_by_id and approved_at; drafts have neither. Existing TDs can lack a FAAS.
 model TaxDeclaration {
-  id                BigInt               @id @default(autoincrement())
-  propertyId        BigInt               @map("property_id")
-  smvId             BigInt?              @map("smv_id")
-  faasRecordId      BigInt?              @unique @map("faas_record_id")
-  tdNumber          String               @map("td_number") @db.VarChar(50)
-  // Classification fields moved here from Property
-  classification    String?              @db.VarChar(50)
-  subClassification String?              @map("sub_classification") @db.VarChar(80)
-  actualUseCode     String?              @map("actual_use_code") @db.VarChar(80)
-  declaredArea      Decimal?             @map("declared_area") @db.Decimal(12, 2)
-  assessmentLevel   Decimal?             @map("assessment_level") @db.Decimal(5, 4)
-  marketValue       Decimal?             @map("market_value") @db.Decimal(15, 2)
-  assessedValue     Decimal?             @map("assessed_value") @db.Decimal(15, 2)
-  status            TaxDeclarationStatus @default(ACTIVE)
-  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz
-  createdById       BigInt?              @map("created_by")
-  updatedById       BigInt?              @map("updated_by")
+  id                      String               @id @default(uuid()) @db.Uuid
+  propertyId              String               @map("property_id") @db.Uuid
+  declaredOwnerId         String               @map("declared_owner_id") @db.Uuid
+  faasRecordId            String?              @unique @map("faas_record_id") @db.Uuid
+  // Set at posting, not when printing a draft. A TD has at most one replacement.
+  previousTdId            String?              @map("previous_td_id") @db.Uuid
+  previousTd              TaxDeclaration?      @relation("Supersession", fields: [previousTdId, propertyId], references: [id, propertyId], onDelete: Restrict, onUpdate: Restrict)
+  replacementTd           TaxDeclaration?      @relation("Supersession")
+  tdNumber                String               @unique @map("td_number")
+  titleNumber             String               @map("title_number")
+  declaredArea            Decimal              @map("declared_area") @db.Decimal(15, 2)
+  assessmentLevel         Decimal              @map("assessment_level") @db.Decimal(5, 4)
+  marketValue             Decimal              @map("market_value") @db.Decimal(15, 2)
+  assessedValue           Decimal              @map("assessed_value") @db.Decimal(15, 2)
+  effectivityYear         Int                  @map("effectivity_year")
+  effectivityQuarter      Int                  @map("effectivity_quarter")
+  taxability              Taxability
+  exemptionReason         String?              @map("exemption_reason")
+  exemptionProofReference String?              @map("exemption_proof_reference")
+  memoranda               String
+  approvedById            String?              @map("approved_by_id") @db.Uuid
+  approvedAt              DateTime?            @map("approved_at") @db.Timestamptz
+  status                  TaxDeclarationStatus @default(DRAFT)
+  createdAt               DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  property                Property             @relation(fields: [propertyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  declaredOwner           PropertyOwner        @relation(fields: [declaredOwnerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  faasRecord              FaasRecord?          @relation(fields: [faasRecordId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  postedById              String?              @map("posted_by_id") @db.Uuid
+  postedAt                DateTime?            @map("posted_at") @db.Timestamptz
+  postedBy                Personnel?           @relation("TdPosting", fields: [postedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approvedBy              Personnel?           @relation("TdApproval", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  documentOutputs         DocumentOutput[]
+  sourceRequests          ServiceRequest[]
 
-  property             Property              @relation(fields: [propertyId], references: [id])
-  smvRate              RefSmvRate?           @relation(fields: [smvId], references: [id])
-  faasRecord           FaasRecord?           @relation(fields: [faasRecordId], references: [id])
-  createdBy            Personnel?            @relation("TdCreatedBy", fields: [createdById], references: [id])
-  updatedBy            Personnel?            @relation("TdUpdatedBy", fields: [updatedById], references: [id])
-  documentOutputs      DocumentOutput[]
-  parentLineages       TdLineage[]           @relation("ParentTd")
-  childLineages        TdLineage[]           @relation("ChildTd")
-  propertyImprovements PropertyImprovement[]
-
-  @@index([propertyId], map: "idx_td_property")
-  @@index([smvId], map: "idx_td_smv")
-  @@index([faasRecordId], map: "idx_td_faas")
-  @@index([status], map: "idx_td_status")
+  @@unique([id, propertyId])
+  @@unique([previousTdId, propertyId])
+  @@index([postedById])
+  @@index([propertyId, status])
+  @@index([declaredOwnerId])
+  @@index([faasRecordId])
+  @@index([approvedById])
   @@map("tax_declaration")
 }
 
-model TdLineage {
-  parentTdId  BigInt   @map("parent_td_id")
-  childTdId   BigInt   @map("child_td_id")
-  lineageType String   @map("lineage_type") @db.VarChar(30)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
-  createdById BigInt?  @map("created_by")
-  updatedById BigInt?  @map("updated_by")
-
-  parentTd  TaxDeclaration @relation("ParentTd", fields: [parentTdId], references: [id])
-  childTd   TaxDeclaration @relation("ChildTd", fields: [childTdId], references: [id])
-  createdBy Personnel?     @relation("LineageCreatedBy", fields: [createdById], references: [id])
-  updatedBy Personnel?     @relation("LineageUpdatedBy", fields: [updatedById], references: [id])
-
-  @@id([parentTdId, childTdId])
-  @@index([parentTdId], map: "idx_td_lineage_parent")
-  @@index([childTdId], map: "idx_td_lineage_child")
-  @@index([createdById], map: "idx_td_lineage_created_by")
-  @@map("td_lineage")
-}
-
-model TaxMap {
-  id             BigInt    @id @default(autoincrement())
-  propertyId     BigInt    @map("property_id")
-  mapSheetNumber String    @map("map_sheet_number") @db.VarChar(50)
-  revisionDate   DateTime? @map("revision_date") @db.Date
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-
-  property        Property         @relation(fields: [propertyId], references: [id])
-  documentOutputs DocumentOutput[]
-
-  @@index([propertyId], map: "idx_tax_map_property")
-  @@map("tax_map")
-}
-
-// ---------------------------------------------------------------------------
-// DOCUMENTS
-// ---------------------------------------------------------------------------
-
-/// Client-submitted requirement documents.
-/// requestId FKs to service_request — DB integrity now guaranteed.
+// Append evidence; documentType uses QC checklist and request-scoped authority codes.
 model DocumentUpload {
-  id            BigInt    @id @default(autoincrement())
-  requestId     String    @map("request_id") @db.Uuid
-  documentType  String    @map("document_type") @db.VarChar(100)
-  originalName  String    @map("original_name") @db.VarChar(255)
-  storagePath   String    @map("storage_path") @db.VarChar(500)
-  fileSizeBytes BigInt?   @map("file_size_bytes")
-  mimeType      String?   @map("mime_type") @db.VarChar(100)
-  uploadedAt    DateTime  @default(now()) @map("uploaded_at") @db.Timestamptz
-  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
+  id            String         @id @default(uuid()) @db.Uuid
+  requestId     String         @map("request_id") @db.Uuid
+  uploadedById  String         @map("uploaded_by_id") @db.Uuid
+  documentType  String         @map("document_type")
+  originalName  String         @map("original_name")
+  storagePath   String         @map("storage_path")
+  fileSizeBytes BigInt?        @map("file_size_bytes")
+  mimeType      String?        @map("mime_type")
+  uploadedAt    DateTime       @default(now()) @map("uploaded_at") @db.Timestamptz
+  request       ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  uploadedBy    UserAccount    @relation(fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
-  request ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-
-  @@index([requestId], map: "idx_doc_upload_request")
+  @@index([requestId, documentType])
+  @@index([uploadedById])
   @@map("document_upload")
 }
 
-/// Agency-generated output documents.
-/// requestId FKs to service_request — DB integrity now guaranteed.
-/// The three output FKs are mutually exclusive per document type.
+enum OutputKind {
+  CTC_TD
+  FAAS
+  NOA
+  TD
+}
+
+// SQL CHECK: exactly one matching parent (CTC, FAAS, or TD for NOA/TD).
+// Require same request through parent chain. Print and mail handoff are not release.
 model DocumentOutput {
-  id                    BigInt    @id @default(autoincrement())
-  requestId             String    @map("request_id") @db.Uuid
-  documentType          String    @map("document_type") @db.VarChar(100)
-  documentSubtype       String?   @map("document_subtype") @db.VarChar(50)
-  storagePath           String?   @map("storage_path") @db.VarChar(500)
-  certificationRecordId BigInt?   @map("certification_record_id")
-  taxDeclarationId      BigInt?   @map("tax_declaration_id")
-  taxMapId              BigInt?   @map("tax_map_id")
-  releasedAt            DateTime  @default(now()) @map("released_at") @db.Timestamptz
-  deletedAt             DateTime? @map("deleted_at") @db.Timestamptz
+  id                    String               @id @default(uuid()) @db.Uuid
+  requestId             String               @map("request_id") @db.Uuid
+  documentType          OutputKind           @map("document_type")
+  storagePath           String               @map("storage_path")
+  certificationRecordId String?              @map("certification_record_id") @db.Uuid
+  taxDeclarationId      String?              @map("tax_declaration_id") @db.Uuid
+  faasRecordId          String?              @map("faas_record_id") @db.Uuid
+  releasedAt            DateTime?            @map("released_at") @db.Timestamptz
+  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  request               ServiceRequest       @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  certificationRecord   CertificationRecord? @relation(fields: [certificationRecordId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  taxDeclaration        TaxDeclaration?      @relation(fields: [taxDeclarationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  faasRecord            FaasRecord?          @relation(fields: [faasRecordId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
-  request             ServiceRequest       @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  certificationRecord CertificationRecord? @relation(fields: [certificationRecordId], references: [id])
-  taxDeclaration      TaxDeclaration?      @relation(fields: [taxDeclarationId], references: [id])
-  taxMap              TaxMap?              @relation(fields: [taxMapId], references: [id])
-
-  @@index([requestId], map: "idx_output_request")
-  @@index([certificationRecordId], map: "idx_output_cert_record")
-  @@index([taxDeclarationId], map: "idx_output_td")
-  @@index([taxMapId], map: "idx_output_map")
+  @@index([requestId, documentType])
+  @@index([certificationRecordId])
+  @@index([taxDeclarationId])
+  @@index([faasRecordId])
   @@map("document_output")
 }
 
-// ---------------------------------------------------------------------------
-// AUDIT LOG
-// ---------------------------------------------------------------------------
-
-/// Immutable audit trail.
-/// requestId FKs to service_request — DB integrity now guaranteed.
+// SQL: non-owner runtime role, INSERT and scoped SELECT only; deny UPDATE/DELETE/TRUNCATE.
+// Reject mutations by trigger. Request required for case events; null only for non-case audit.
 model TransactionLog {
-  id               BigInt   @id @default(autoincrement())
-  requestId        String   @map("request_id") @db.Uuid
-  actorId          String   @map("actor_id") @db.Uuid
-  actionPerformed  String   @map("action_performed") @db.VarChar(100)
-  fromStatus       String?  @map("from_status")
-  toStatus         String?  @map("to_status")
+  id               String          @id @default(uuid()) @db.Uuid
+  requestId        String?         @map("request_id") @db.Uuid
+  actorId          String          @map("actor_id") @db.Uuid
+  personnelId      String?         @map("personnel_id") @db.Uuid
+  actionPerformed  String          @map("action_performed")
+  fromStatus       RequestStatus?  @map("from_status")
+  toStatus         RequestStatus?  @map("to_status")
   remarks          String?
-  formDataSnapshot Json     @default("{}") @map("form_data_snapshot")
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  formDataSnapshot Json            @map("form_data_snapshot")
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  request          ServiceRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor            UserAccount     @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  personnel        Personnel?      @relation(fields: [personnelId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
-  request     ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  actor       UserAccount    @relation(fields: [actorId], references: [id])
-  personnelId BigInt?
-  personnel   Personnel?     @relation(fields: [personnelId], references: [id])
-
-  @@index([requestId], map: "idx_log_request")
-  @@index([actorId], map: "idx_log_actor")
+  @@index([requestId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([personnelId])
   @@map("transaction_log")
-}
-
-// ---------------------------------------------------------------------------
-// NOTIFICATIONS
-// ---------------------------------------------------------------------------
-
-/// requestId FKs to service_request — DB integrity now guaranteed.
-model Notification {
-  id          BigInt              @id @default(autoincrement())
-  requestId   String              @map("request_id") @db.Uuid
-  sentById    BigInt?             @map("sent_by")
-  channel     NotificationChannel
-  recipient   String              @db.VarChar(150)
-  subject     String?             @db.VarChar(255)
-  body        String
-  status      NotificationStatus  @default(QUEUED)
-  sentAt      DateTime?           @map("sent_at") @db.Timestamptz
-  errorDetail String?             @map("error_detail")
-  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz
-
-  request ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  sentBy  Personnel?     @relation(fields: [sentById], references: [id])
-
-  @@index([requestId], map: "idx_notification_request")
-  @@map("notification")
 }

@@ -1,5 +1,5 @@
 # ADR-003: Authorize JWT subjects against live QC roles
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18 | **Author:** Astra
 
 ## Context
