@@ -32,7 +32,7 @@ import {
   DEFAULT_HOLIDAY_CALENDAR,
   HOLIDAY_CALENDAR_TOKEN,
   hasDeadlineElapsed,
-  type HolidaySet,
+  type HolidayCalendar,
 } from '../requests/working-days.js';
 import {
   type CreateCtcTdDto,
@@ -70,6 +70,14 @@ export function canTransitionCertification(
     [];
   return allowed.includes(to);
 }
+
+/**
+ * Evaluation starts only from intake. RETURNED_FOR_COMPLIANCE also reaches
+ * UNDER_EVALUATION, but only through resubmit, which enforces the deadline.
+ */
+export const EVALUATION_ENTRY_STATUSES: readonly RequestStatus[] = [
+  'SUBMITTED',
+];
 
 export function normalizeCertificationNumber(value: string): string {
   return value.trim().replace(/\s+/g, ' ').toUpperCase();
@@ -111,7 +119,7 @@ export class CertificationsService {
     private readonly clock: () => Date = () => new Date(),
     @Optional()
     @Inject(HOLIDAY_CALENDAR_TOKEN)
-    private readonly holidays: HolidaySet = DEFAULT_HOLIDAY_CALENDAR,
+    private readonly holidays: HolidayCalendar = DEFAULT_HOLIDAY_CALENDAR,
   ) {}
 
   assertTransition(from: RequestStatus, to: RequestStatus): void {
@@ -228,7 +236,10 @@ export class CertificationsService {
       const request = await this.requireCertification(tx, id);
       assertNotTerminal(request.status);
       assertNotHeld(request.status);
-      this.assertTransition(request.status, 'UNDER_EVALUATION');
+      if (!EVALUATION_ENTRY_STATUSES.includes(request.status))
+        throw new ConflictException(
+          `Evaluation starts from SUBMITTED, not ${request.status}; returned cases go through resubmit`,
+        );
       await this.requests.transition(tx, {
         requestId: id,
         actorId: principal.userAccountId,

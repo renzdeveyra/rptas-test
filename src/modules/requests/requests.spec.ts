@@ -13,7 +13,10 @@ import {
   DEFAULT_HOLIDAY_CALENDAR,
   extendToNextWorkingDay,
   hasDeadlineElapsed,
-  PHILIPPINE_HOLIDAYS_2026,
+  isWorkingDay,
+  PHILIPPINE_HOLIDAY_CALENDAR,
+  PHILIPPINE_HOLIDAYS,
+  toManilaDateKey,
 } from './working-days.js';
 import { RequestsService } from './requests.service.js';
 
@@ -62,27 +65,62 @@ describe('working-day arithmetic', () => {
   });
 
   it('skips a declared holiday and extends a weekend deadline', () => {
-    const holidays = new Set(['2026-03-10']);
-    expect(addWorkingDays(friday, 15, holidays).toISOString()).toBe(
+    const calendar = {
+      holidays: new Set(['2026-03-10']),
+      coveredThrough: '2026-12-31',
+    };
+    expect(addWorkingDays(friday, 15, calendar).toISOString()).toBe(
       '2026-03-30T08:00:00.000Z',
     );
     expect(
       extendToNextWorkingDay(
         new Date('2026-03-07T08:00:00.000Z'),
+        calendar,
       ).toISOString(),
     ).toBe('2026-03-09T08:00:00.000Z');
   });
 
   it('applies the Philippine holiday calendar to the compliance deadline', () => {
-    expect(PHILIPPINE_HOLIDAYS_2026.has('2026-12-25')).toBe(true);
-    expect(PHILIPPINE_HOLIDAYS_2026.has('2026-04-02')).toBe(true);
+    expect(PHILIPPINE_HOLIDAYS.has('2026-12-25')).toBe(true);
+    expect(PHILIPPINE_HOLIDAYS.has('2026-04-02')).toBe(true);
     expect(
       complianceDeadline(
         new Date('2026-04-01T08:00:00.000Z'),
-        PHILIPPINE_HOLIDAYS_2026,
+        PHILIPPINE_HOLIDAY_CALENDAR,
       ).toISOString(),
     ).toBe('2026-04-27T08:00:00.000Z');
-    expect(DEFAULT_HOLIDAY_CALENDAR).toBe(PHILIPPINE_HOLIDAYS_2026);
+    expect(DEFAULT_HOLIDAY_CALENDAR).toBe(PHILIPPINE_HOLIDAY_CALENDAR);
+  });
+
+  it('counts Manila calendar days, not UTC days', () => {
+    // 2026-03-06T23:00Z is Saturday 07:00 in Quezon City, so the next working
+    // day is Monday 07:00 Manila == 2026-03-08T23:00Z.
+    const lateFridayUtc = new Date('2026-03-06T23:00:00.000Z');
+    expect(toManilaDateKey(lateFridayUtc)).toBe('2026-03-07');
+    expect(isWorkingDay(lateFridayUtc)).toBe(false);
+    expect(addWorkingDays(lateFridayUtc, 1).toISOString()).toBe(
+      '2026-03-08T23:00:00.000Z',
+    );
+    // Sunday 16:30 UTC is already Monday 00:30 Manila, a working day.
+    const mondayMidnightManila = new Date('2026-03-08T16:30:00.000Z');
+    expect(toManilaDateKey(mondayMidnightManila)).toBe('2026-03-09');
+    expect(isWorkingDay(mondayMidnightManila)).toBe(true);
+  });
+
+  it('carries the deadline across the year boundary', () => {
+    expect(
+      complianceDeadline(new Date('2026-12-18T01:00:00.000Z')).toISOString(),
+    ).toBe('2027-01-14T01:00:00.000Z');
+    expect(PHILIPPINE_HOLIDAYS.has('2027-01-01')).toBe(true);
+  });
+
+  it('fails loudly past the calendar coverage instead of shortening a deadline', () => {
+    expect(() =>
+      complianceDeadline(new Date('2027-12-20T01:00:00.000Z')),
+    ).toThrow(/covers through 2027-12-31/);
+    expect(() => isWorkingDay(new Date('2028-01-03T01:00:00.000Z'))).toThrow(
+      RangeError,
+    );
   });
 
   it('rejects a negative count and reports elapsed deadlines', () => {
