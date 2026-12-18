@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Inject,
@@ -14,7 +15,12 @@ import type { AuthenticatedPrincipal } from '../identity/identity.types.js';
 import { RbacMatrixService } from '../identity/rbac/rbac-matrix.service.js';
 import type { QcPermission } from '../identity/rbac/rbac.types.js';
 import {
+  isUniqueViolation,
+  PaymentsService,
+} from '../payments/payments.service.js';
+import {
   CLOCK_TOKEN,
+  COMPLIANCE_STATUS,
   RequestsService,
   assertNotHeld,
   assertNotTerminal,
@@ -23,18 +29,22 @@ import { specialRoutingReasons } from '../requests/special-routing.js';
 import {
   COMPLIANCE_WORKING_DAYS,
   complianceDeadline,
+  DEFAULT_HOLIDAY_CALENDAR,
+  HOLIDAY_CALENDAR_TOKEN,
   hasDeadlineElapsed,
+  type HolidaySet,
 } from '../requests/working-days.js';
-import type {
-  CreateCtcTdDto,
-  DiscardDto,
-  PreApproveCertificationDto,
-  PrintCertificationDto,
-  ReadyForReleaseDto,
-  ReleaseCertificationDto,
-  ResubmitDto,
-  ReturnForComplianceDto,
-  VerifyRecordAndRptDto,
+import {
+  type CreateCtcTdDto,
+  type DiscardDto,
+  NotificationChannel,
+  type PreApproveCertificationDto,
+  type PrintCertificationDto,
+  type ReadyForReleaseDto,
+  type ReleaseCertificationDto,
+  type ResubmitDto,
+  type ReturnForComplianceDto,
+  type VerifyRecordAndRptDto,
 } from './certifications.dto.js';
 
 /** Service 2.1 stages only; every other edge is a 409. */
@@ -70,15 +80,38 @@ export function generateCertificationNumber(at: Date): string {
   return `CTC-${stamp}-${randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
+/** Authority is request-scoped (ADR-001); a self-filer needs no third-party proof. */
+export function requiresFilingAuthority(capacity: string): boolean {
+  return (
+    capacity === 'REPRESENTATIVE' || capacity === 'CORPORATE_REPRESENTATIVE'
+  );
+}
+
+export interface NotificationInput {
+  notificationChannel?: NotificationChannel;
+  deliveryReference?: string;
+}
+
+export interface NotificationIntent {
+  channel: NotificationChannel;
+  intendedAt: string;
+  deliveryReference: string | null;
+  deliveryVerified: boolean;
+}
+
 @Injectable()
 export class CertificationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly requests: RequestsService,
     private readonly matrix: RbacMatrixService,
+    private readonly payments: PaymentsService,
     @Optional()
     @Inject(CLOCK_TOKEN)
     private readonly clock: () => Date = () => new Date(),
+    @Optional()
+    @Inject(HOLIDAY_CALENDAR_TOKEN)
+    private readonly holidays: HolidaySet = DEFAULT_HOLIDAY_CALENDAR,
   ) {}
 
   assertTransition(from: RequestStatus, to: RequestStatus): void {
@@ -92,6 +125,10 @@ export class CertificationsService {
     const canAssist = this.has(principal, 'request:intake_assist');
     if (!canAssist && !this.has(principal, 'request:create_own'))
       throw new ForbiddenException();
+    if (requiresFilingAuthority(dto.capacity) && !dto.authority)
+      throw new BadRequestException(
+        `Filing capacity ${dto.capacity} requires the representative authority document`,
+      );
 
     const sourceTd = await this.prisma.taxDeclaration.findFirst({
       where: { id: dto.sourceTdId, propertyId: dto.propertyId },
@@ -137,6 +174,22 @@ export class CertificationsService {
         data: { id: request.id, copyCount: dto.copyCount },
         select: { id: true },
       });
+      if (dto.authority) {
+        await tx.documentUpload.create({
+          data: {
+            requestId: request.id,
+            uploadedById: principal.userAccountId,
+            documentType: dto.authority.documentType,
+            originalName:
+              dto.authority.originalName ??
+              dto.authority.reference.split('/').pop() ??
+              dto.authority.documentType,
+            storagePath: dto.authority.reference,
+            mimeType: dto.authority.mimeType ?? null,
+          },
+          select: { id: true },
+        });
+      }
       await this.requests.logEvent(tx, {
         requestId: request.id,
         actorId: principal.userAccountId,
@@ -154,6 +207,7 @@ export class CertificationsService {
           sourceTdNumber: sourceTd.tdNumber,
           capacity: dto.capacity,
           channel: dto.channel,
+          authorityDocumentType: dto.authority?.documentType ?? null,
           specialRoutingReasons: reasons,
         },
       });
@@ -171,7 +225,7 @@ export class CertificationsService {
     const personnelId = this.requirePersonnel(principal);
     const startedAt = this.clock();
     return this.prisma.$transaction(async (tx) => {
-      const request = await this.requests.findRequestForActor(id, tx);
+      const request = await this.requireCertification(tx, id);
       assertNotTerminal(request.status);
       assertNotHeld(request.status);
       this.assertTransition(request.status, 'UNDER_EVALUATION');
@@ -195,25 +249,27 @@ export class CertificationsService {
   ) {
     const personnelId = this.requirePersonnel(principal);
     const notifiedAt = this.clock();
-    const dueAt = complianceDeadline(notifiedAt);
+    const dueAt = complianceDeadline(notifiedAt, this.holidays);
+    const notification = this.notificationIntent(dto, notifiedAt);
     return this.prisma.$transaction(async (tx) => {
-      const request = await this.requests.findRequestForActor(id, tx);
+      const request = await this.requireCertification(tx, id);
       assertNotTerminal(request.status);
       assertNotHeld(request.status);
-      this.assertTransition(request.status, 'RETURNED_FOR_COMPLIANCE');
+      this.assertTransition(request.status, COMPLIANCE_STATUS);
       await this.requests.transition(tx, {
         requestId: id,
         actorId: principal.userAccountId,
         personnelId,
         actionPerformed: 'RETURNED_FOR_COMPLIANCE',
         from: request.status,
-        to: 'RETURNED_FOR_COMPLIANCE',
+        to: COMPLIANCE_STATUS,
         remarks: dto.deficiencyRemarks,
         formDataSnapshot: {
           deficiencyRemarks: dto.deficiencyRemarks,
           complianceNotifiedAt: notifiedAt.toISOString(),
           complianceDueAt: dueAt.toISOString(),
           workingDays: COMPLIANCE_WORKING_DAYS,
+          notification,
         },
         data: {
           deficiencyRemarks: dto.deficiencyRemarks,
@@ -223,9 +279,11 @@ export class CertificationsService {
       });
       return {
         id,
-        status: 'RETURNED_FOR_COMPLIANCE' as RequestStatus,
+        status: COMPLIANCE_STATUS,
         complianceNotifiedAt: notifiedAt,
         complianceDueAt: dueAt,
+        notificationChannel: notification.channel,
+        deliveryVerified: notification.deliveryVerified,
       };
     });
   }
@@ -242,11 +300,19 @@ export class CertificationsService {
       await this.requests.findOwnRequest(principal, id);
     }
     const completedAt = this.clock();
-    const documentsComplete = dto.documentsComplete ?? true;
     return this.prisma.$transaction(async (tx) => {
-      const request = await this.requests.findRequestForActor(id, tx);
+      const request = await this.requireCertification(tx, id);
       assertNotTerminal(request.status);
       assertNotHeld(request.status);
+      if (request.status !== COMPLIANCE_STATUS)
+        throw new ConflictException(
+          `Request is ${request.status}, not returned for compliance`,
+        );
+      const dueAt = request.complianceDueAt;
+      if (dueAt && hasDeadlineElapsed(dueAt, completedAt))
+        throw new ConflictException(
+          'The 15-working-day compliance period has elapsed',
+        );
       this.assertTransition(request.status, 'UNDER_EVALUATION');
       await this.requests.transition(tx, {
         requestId: id,
@@ -257,17 +323,19 @@ export class CertificationsService {
         to: 'UNDER_EVALUATION',
         remarks: dto.remarks ?? null,
         formDataSnapshot: {
-          documentsComplete,
+          documentsComplete: dto.documentsComplete,
           submittedAt: request.submittedAt.toISOString(),
-          complianceDueAt: request.complianceDueAt?.toISOString() ?? null,
+          complianceDueAt: dueAt?.toISOString() ?? null,
         },
-        data: documentsComplete ? { documentsCompletedAt: completedAt } : {},
+        data: dto.documentsComplete
+          ? { documentsCompletedAt: completedAt }
+          : {},
       });
       return {
         id,
         status: 'UNDER_EVALUATION' as RequestStatus,
         submittedAt: request.submittedAt,
-        documentsCompletedAt: documentsComplete
+        documentsCompletedAt: dto.documentsComplete
           ? completedAt
           : request.documentsCompletedAt,
       };
@@ -282,8 +350,8 @@ export class CertificationsService {
     const personnelId = this.requirePersonnel(principal);
     const discardedAt = this.clock();
     return this.prisma.$transaction(async (tx) => {
-      const request = await this.requests.findRequestForActor(id, tx);
-      if (request.status !== 'RETURNED_FOR_COMPLIANCE')
+      const request = await this.requireCertification(tx, id);
+      if (request.status !== COMPLIANCE_STATUS)
         throw new ConflictException(
           `Request is ${request.status}, not returned for compliance`,
         );
@@ -325,11 +393,15 @@ export class CertificationsService {
     dto: VerifyRecordAndRptDto,
   ) {
     const personnelId = this.requirePersonnel(principal);
-    const verifiedAt = this.clock();
+    const verifiedAt = dto.verifiedAt ? new Date(dto.verifiedAt) : this.clock();
     return this.prisma.$transaction(async (tx) => {
-      const request = await this.requests.findRequestForActor(id, tx);
+      const request = await this.requireCertification(tx, id);
       assertNotTerminal(request.status);
       assertNotHeld(request.status);
+      if (!dto.rptPaymentVerified)
+        throw new ConflictException(
+          'RPT payment is not verified for this request',
+        );
       this.assertTransition(request.status, 'RECORD_AND_RPT_VERIFIED');
       const sourceTd = await tx.taxDeclaration.findFirst({
         where: { id: request.sourceTdId, propertyId: request.propertyId },
@@ -353,6 +425,8 @@ export class CertificationsService {
           sourceTdId: sourceTd.id,
           sourceTdNumber: sourceTd.tdNumber,
           rptPaymentVerified: true,
+          rptEvidenceReference: dto.evidenceReference,
+          rptVerifiedById: personnelId,
           verifiedAt: verifiedAt.toISOString(),
         },
         data: {
@@ -382,27 +456,34 @@ export class CertificationsService {
       ? normalizeCertificationNumber(dto.certificationNumber)
       : generateCertificationNumber(printedAt);
     return this.prisma.$transaction(async (tx) => {
-      const request = await this.requests.findRequestForActor(id, tx);
+      const request = await this.requireCertification(tx, id);
       assertNotTerminal(request.status);
       assertNotHeld(request.status);
       this.assertTransition(request.status, 'DOCUMENT_PRINTED');
-      await this.assertPaid(tx, id);
-      const certification = await tx.certificationRequest.findFirst({
-        where: { id },
-        select: { id: true },
-      });
-      if (!certification)
-        throw new NotFoundException('Certification request not found');
+      await this.payments.assertRequiredFeeSettledInTx(tx, id);
       const printed = await tx.certificationRecord.findFirst({
         where: { requestId: id },
         select: { id: true },
       });
       if (printed)
         throw new ConflictException('Certification is already printed');
-      const record = await tx.certificationRecord.create({
-        data: { requestId: id, certificationNumber, printedAt },
-        select: { id: true },
+      // Claim the status first so a concurrent print loses before any record exists.
+      await this.requests.claimTransition(tx, {
+        requestId: id,
+        from: request.status,
+        to: 'DOCUMENT_PRINTED',
       });
+      let record: { id: string };
+      try {
+        record = await tx.certificationRecord.create({
+          data: { requestId: id, certificationNumber, printedAt },
+          select: { id: true },
+        });
+      } catch (error) {
+        if (isUniqueViolation(error))
+          throw new ConflictException('Certification is already printed');
+        throw error;
+      }
       const output = await tx.documentOutput.create({
         data: {
           requestId: id,
@@ -412,13 +493,13 @@ export class CertificationsService {
         },
         select: { id: true },
       });
-      await this.requests.transition(tx, {
+      await this.requests.logEvent(tx, {
         requestId: id,
         actorId: principal.userAccountId,
         personnelId,
         actionPerformed: 'CERTIFICATION_PRINTED',
-        from: request.status,
-        to: 'DOCUMENT_PRINTED',
+        fromStatus: request.status,
+        toStatus: 'DOCUMENT_PRINTED',
         remarks: dto.remarks ?? null,
         formDataSnapshot: {
           certificationNumber,
@@ -445,7 +526,7 @@ export class CertificationsService {
     const personnelId = this.requirePersonnel(principal);
     const preApprovedAt = this.clock();
     return this.prisma.$transaction(async (tx) => {
-      const request = await this.requests.findRequestForActor(id, tx);
+      const request = await this.requireCertification(tx, id);
       assertNotTerminal(request.status);
       assertNotHeld(request.status);
       this.assertTransition(request.status, 'PRE_APPROVED');
@@ -489,8 +570,9 @@ export class CertificationsService {
     dto: ReadyForReleaseDto,
   ) {
     const notifiedAt = this.clock();
+    const notification = this.notificationIntent(dto, notifiedAt);
     return this.prisma.$transaction(async (tx) => {
-      const request = await this.requests.findRequestForActor(id, tx);
+      const request = await this.requireCertification(tx, id);
       assertNotTerminal(request.status);
       assertNotHeld(request.status);
       this.assertTransition(request.status, 'READY_FOR_RELEASE');
@@ -502,12 +584,17 @@ export class CertificationsService {
         from: request.status,
         to: 'READY_FOR_RELEASE',
         remarks: dto.remarks ?? null,
-        formDataSnapshot: { notifiedAt: notifiedAt.toISOString() },
+        formDataSnapshot: {
+          notifiedAt: notifiedAt.toISOString(),
+          notification,
+        },
       });
       return {
         id,
         status: 'READY_FOR_RELEASE' as RequestStatus,
         notifiedAt,
+        notificationChannel: notification.channel,
+        deliveryVerified: notification.deliveryVerified,
       };
     });
   }
@@ -520,11 +607,11 @@ export class CertificationsService {
     const personnelId = this.requirePersonnel(principal);
     const releasedAt = this.clock();
     return this.prisma.$transaction(async (tx) => {
-      const request = await this.requests.findRequestForActor(id, tx);
+      const request = await this.requireCertification(tx, id);
       assertNotTerminal(request.status);
       assertNotHeld(request.status);
       this.assertTransition(request.status, 'RELEASED');
-      await this.assertPaid(tx, id);
+      await this.payments.assertRequiredFeeSettledInTx(tx, id);
       const output = await tx.documentOutput.findFirst({
         where: { requestId: id, documentType: 'CTC_TD' },
         select: { id: true, releasedAt: true },
@@ -556,20 +643,35 @@ export class CertificationsService {
     });
   }
 
-  private async assertPaid(
+  /** Certification endpoints only serve Service 2.1; other subtypes are rejected. */
+  private async requireCertification(
     tx: Prisma.TransactionClient,
     requestId: string,
-  ): Promise<void> {
-    const [verified, outstanding] = await Promise.all([
-      tx.payment.count({ where: { requestId, status: 'OR_VERIFIED' } }),
-      tx.payment.count({ where: { requestId, status: 'ORDER_ISSUED' } }),
-    ]);
-    if (verified === 0)
-      throw new ConflictException(
-        'No verified official receipt for this request',
+  ) {
+    const request = await this.requests.findRequestForActor(requestId, tx);
+    const certification = await tx.certificationRequest.findFirst({
+      where: { id: requestId },
+      select: { copyCount: true },
+    });
+    if (!certification)
+      throw new BadRequestException(
+        'Request is not a Certification request (Service 2.1)',
       );
-    if (outstanding > 0)
-      throw new ConflictException('An order of payment is still outstanding');
+    return request;
+  }
+
+  /** Intent is recorded always; delivery is only claimed with a reference. */
+  private notificationIntent(
+    dto: NotificationInput,
+    intendedAt: Date,
+  ): NotificationIntent {
+    const deliveryReference = dto.deliveryReference ?? null;
+    return {
+      channel: dto.notificationChannel ?? NotificationChannel.PORTAL,
+      intendedAt: intendedAt.toISOString(),
+      deliveryReference,
+      deliveryVerified: deliveryReference !== null,
+    };
   }
 
   private has(

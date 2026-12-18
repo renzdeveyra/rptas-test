@@ -2,7 +2,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
-import { RbacMatrixService } from './rbac-matrix.service.js';
+import {
+  RbacMatrixService,
+  PERMISSION_ALLOWLIST,
+} from './rbac-matrix.service.js';
 import type { QcRbacMatrix } from './rbac.types.js';
 
 const matrix = new RbacMatrixService();
@@ -66,6 +69,10 @@ it.each([
     /Duplicate permission/,
   ],
   [{ permissionCatalog: [null] }, /Invalid permission/],
+  [
+    { permissionCatalog: ['payment:refund'] },
+    /Unknown permission in permissionCatalog/,
+  ],
   [{ roles: [role, role] }, /Duplicate role code/],
   [{ roles: [{ ...role, division: 'UNKNOWN' }] }, /Unknown division/],
   [
@@ -76,7 +83,19 @@ it.each([
     { roles: [{ ...role, permissions: 'payment:read' }] },
     /Invalid permissions/,
   ],
+  [
+    { roles: [{ ...role, permissions: ['payment:read', 'payment:read'] }] },
+    /Duplicate permission for/,
+  ],
+  [{ divisions: [...data.divisions, data.divisions[0]] }, /Duplicate division/],
 ] as const)('rejects a malformed matrix: %s', (patch, error) => {
   writeFileSync(path, JSON.stringify({ ...data, ...patch }));
   expect(() => new RbacMatrixService(path)).toThrow(error);
+});
+
+it('keeps the runtime allowlist aligned with the 34 catalog permissions', () => {
+  expect(PERMISSION_ALLOWLIST.size).toBe(34);
+  expect(new Set(data.permissionCatalog)).toEqual(
+    new Set(PERMISSION_ALLOWLIST),
+  );
 });

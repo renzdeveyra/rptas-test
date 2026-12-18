@@ -18,11 +18,13 @@ export class FeeLineDto {
   @IsUUID()
   feeId!: string;
 
+  /** Service 2.1 derives the quantity from the filing; other services must send it. */
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(1000)
-  quantity!: number;
+  quantity?: number;
 }
 
 export class IssueOrderOfPaymentDto {

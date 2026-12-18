@@ -10,8 +10,10 @@ import { specialRoutingReasons } from './special-routing.js';
 import {
   addWorkingDays,
   complianceDeadline,
+  DEFAULT_HOLIDAY_CALENDAR,
   extendToNextWorkingDay,
   hasDeadlineElapsed,
+  PHILIPPINE_HOLIDAYS_2026,
 } from './working-days.js';
 import { RequestsService } from './requests.service.js';
 
@@ -69,6 +71,18 @@ describe('working-day arithmetic', () => {
         new Date('2026-03-07T08:00:00.000Z'),
       ).toISOString(),
     ).toBe('2026-03-09T08:00:00.000Z');
+  });
+
+  it('applies the Philippine holiday calendar to the compliance deadline', () => {
+    expect(PHILIPPINE_HOLIDAYS_2026.has('2026-12-25')).toBe(true);
+    expect(PHILIPPINE_HOLIDAYS_2026.has('2026-04-02')).toBe(true);
+    expect(
+      complianceDeadline(
+        new Date('2026-04-01T08:00:00.000Z'),
+        PHILIPPINE_HOLIDAYS_2026,
+      ).toISOString(),
+    ).toBe('2026-04-27T08:00:00.000Z');
+    expect(DEFAULT_HOLIDAY_CALENDAR).toBe(PHILIPPINE_HOLIDAYS_2026);
   });
 
   it('rejects a negative count and reports elapsed deadlines', () => {
@@ -315,49 +329,122 @@ describe('special routing clearance', () => {
   });
 });
 
-describe('document metadata intake', () => {
-  const requestId = '55555555-5555-5555-5555-555555555555';
+describe('request detail projection', () => {
+  const requestId = '99999999-9999-9999-9999-999999999999';
 
-  it('rejects uploads on a discarded request', async () => {
+  it('projects Decimal area and BigInt sizes to strings', async () => {
     const prisma = stubPrisma({
       serviceRequest: {
         findFirst: () => ({
           id: requestId,
-          status: 'DISCARDED_NON_COMPLIANCE',
+          status: 'SUBMITTED',
+          serviceType: { code: 'CTC_TD' },
+          property: {
+            pin: 'QC-DEMO-PIN-0001',
+            lotAreaSqm: new Prisma.Decimal('49.37'),
+          },
+          documentUploads: [
+            { id: 'upload-1', fileSizeBytes: 9007199254740993n },
+          ],
         }),
       },
     });
-    const service = requestsService(prisma);
+    const result = await requestsService(prisma).detail(
+      principal('CITY_ASSESSOR'),
+      requestId,
+    );
+    expect(result.property.lotAreaSqm).toBe('49.37');
+    expect(result.documentUploads[0].fileSizeBytes).toBe('9007199254740993');
+
+    const empty = stubPrisma({
+      serviceRequest: {
+        findFirst: () => ({
+          id: requestId,
+          property: { pin: 'QC-DEMO-PIN-0001', lotAreaSqm: null },
+          documentUploads: [],
+        }),
+      },
+    });
+    const bare = await requestsService(empty).detail(
+      principal('CITY_ASSESSOR'),
+      requestId,
+    );
+    expect(bare.property.lotAreaSqm).toBeNull();
+  });
+});
+
+describe('document metadata intake', () => {
+  const requestId = '55555555-5555-5555-5555-555555555555';
+
+  function uploadPrisma(options: {
+    status?: string;
+    count?: number;
+    captured?: { uploads?: unknown[]; logs?: unknown[] };
+  }) {
+    const captured = options.captured ?? {};
+    captured.uploads = [];
+    captured.logs = [];
+    const prisma = stubPrisma({
+      $transaction: (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          serviceRequest: {
+            findFirst: () => ({
+              id: requestId,
+              status: options.status ?? 'UNDER_EVALUATION',
+            }),
+            updateMany: () => ({ count: options.count ?? 1 }),
+          },
+          documentUpload: {
+            create: (args: unknown) => {
+              captured.uploads?.push(args);
+              return { id: 'upload-1', fileSizeBytes: 2048n };
+            },
+          },
+          transactionLog: {
+            create: (args: { data: unknown }) => {
+              captured.logs?.push(args.data);
+              return { id: 'log-1' };
+            },
+          },
+        }),
+    });
+    return { prisma, captured };
+  }
+
+  it.each([
+    ['a discarded request', { status: 'DISCARDED_NON_COMPLIANCE' }],
+    ['a request released while uploading', { count: 0 }],
+    ['a released request', { status: 'RELEASED' }],
+  ] as const)('rejects uploads on %s', async (_label, options) => {
+    const { prisma } = uploadPrisma(options);
     await expect(
-      service.addDocument(principal('ADMIN_ASSISTANT'), requestId, {
-        documentType: 'OWNER_GOV_ID_3_SIGNATURES',
-        originalName: 'id.pdf',
-        storagePath: 'qc/2026/id.pdf',
-      }),
+      requestsService(prisma).addDocument(
+        principal('ADMIN_ASSISTANT'),
+        requestId,
+        {
+          documentType: 'OWNER_GOV_ID_3_SIGNATURES',
+          originalName: 'id.pdf',
+          storagePath: 'qc/2026/id.pdf',
+        },
+      ),
     ).rejects.toThrow(ConflictException);
   });
 
-  it('stores metadata only for an assisted filing', async () => {
-    const created: unknown[] = [];
-    const prisma = stubPrisma({
-      serviceRequest: {
-        findFirst: () => ({ id: requestId, status: 'UNDER_EVALUATION' }),
-      },
-      documentUpload: {
-        create: (args: unknown) => {
-          created.push(args);
-          return { id: 'upload-1' };
-        },
-      },
-    });
+  it('stores metadata and the audit row in one transaction', async () => {
+    const { prisma, captured } = uploadPrisma({});
     const service = requestsService(prisma);
-    await service.addDocument(principal('ASSESSMENT_CLERK_II'), requestId, {
-      documentType: 'OWNER_GOV_ID_3_SIGNATURES',
-      originalName: 'id.pdf',
-      storagePath: 'qc/2026/id.pdf',
-      fileSizeBytes: 2048,
-    });
-    expect(created).toEqual([
+    const result = await service.addDocument(
+      principal('ASSESSMENT_CLERK_II'),
+      requestId,
+      {
+        documentType: 'OWNER_GOV_ID_3_SIGNATURES',
+        originalName: 'id.pdf',
+        storagePath: 'qc/2026/id.pdf',
+        fileSizeBytes: 2048,
+      },
+    );
+    expect(result).toEqual({ id: 'upload-1', fileSizeBytes: 2048n });
+    expect(captured.uploads).toEqual([
       {
         data: {
           requestId,
@@ -377,6 +464,24 @@ describe('document metadata intake', () => {
           mimeType: true,
           fileSizeBytes: true,
           uploadedAt: true,
+        },
+      },
+    ]);
+    expect(captured.logs).toEqual([
+      {
+        requestId,
+        actorId: '11111111-1111-1111-1111-111111111111',
+        personnelId: null,
+        actionPerformed: 'DOCUMENT_UPLOADED',
+        fromStatus: null,
+        toStatus: 'UNDER_EVALUATION',
+        remarks: null,
+        formDataSnapshot: {
+          documentUploadId: 'upload-1',
+          documentType: 'OWNER_GOV_ID_3_SIGNATURES',
+          originalName: 'id.pdf',
+          mimeType: null,
+          fileSizeBytes: '2048',
         },
       },
     ]);

@@ -4,6 +4,46 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Division, RoleCode } from '../../../generated/prisma/enums.js';
 import type { QcPermission, QcRbacMatrix } from './rbac.types.js';
 
+/** Runtime mirror of the `QcPermission` union in `rbac.types.ts`; drift fails startup. */
+export const PERMISSION_ALLOWLIST: ReadonlySet<string> = new Set([
+  'request:create_own',
+  'request:read_own',
+  'request:read_all',
+  'request:intake_assist',
+  'request:evaluate',
+  'request:return_for_compliance',
+  'request:discard_non_compliance',
+  'request:verify_rpt_payment',
+  'request:route_special',
+  'payment:issue_order_of_payment',
+  'payment:verify_or',
+  'payment:read',
+  'inspection:assign',
+  'inspection:conduct',
+  'faas:prepare_manual',
+  'faas:encode_print',
+  'faas:review_approve',
+  'taxmap:assign_pin',
+  'taxmap:plot_gis',
+  'td:print_noa_and_td',
+  'td:pre_approve',
+  'td:final_approve',
+  'td:post_approved',
+  'td:encode_annotation',
+  'cert:prepare_print',
+  'cert:pre_approve',
+  'cert:approve_sign',
+  'cert:affix_dry_seal',
+  'release:notify_applicant',
+  'release:handover_document',
+  'release:forward_for_mailing',
+  'audit:read_logs',
+  'admin:manage_roles_users',
+  'admin:manage_reference_tables',
+]);
+
+const PERMISSION_SYNTAX = /^[a-z]+:[a-z_]+$/;
+
 function indexMatrix(matrix: QcRbacMatrix) {
   if (
     !Array.isArray(matrix?.roles) ||
@@ -16,8 +56,10 @@ function indexMatrix(matrix: QcRbacMatrix) {
 
   const catalog = new Set<string>();
   for (const permission of matrix.permissionCatalog) {
-    if (typeof permission !== 'string' || !/^[a-z]+:[a-z_]+$/.test(permission))
+    if (typeof permission !== 'string' || !PERMISSION_SYNTAX.test(permission))
       throw new Error('Invalid permission in permissionCatalog');
+    if (!PERMISSION_ALLOWLIST.has(permission))
+      throw new Error(`Unknown permission in permissionCatalog: ${permission}`);
     if (catalog.has(permission))
       throw new Error(
         `Duplicate permission in permissionCatalog: ${permission}`,
@@ -32,6 +74,8 @@ function indexMatrix(matrix: QcRbacMatrix) {
       !Object.hasOwn(Division, division.code)
     )
       throw new Error('Invalid division code');
+    if (divisions.has(division.code))
+      throw new Error(`Duplicate division code: ${division.code}`);
     divisions.add(division.code);
   }
 
@@ -45,11 +89,15 @@ function indexMatrix(matrix: QcRbacMatrix) {
       throw new Error(`Unknown division for ${code}: ${division}`);
     if (!Array.isArray(permissions))
       throw new Error(`Invalid permissions for ${code}`);
+    const granted = new Set<QcPermission>();
     for (const permission of permissions) {
       if (!catalog.has(permission))
         throw new Error(`Unknown permission for ${code}: ${permission}`);
+      if (granted.has(permission))
+        throw new Error(`Duplicate permission for ${code}: ${permission}`);
+      granted.add(permission);
     }
-    grants.set(code, new Set(permissions));
+    grants.set(code, granted);
   }
   return grants;
 }

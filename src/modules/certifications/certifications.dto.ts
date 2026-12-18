@@ -3,6 +3,7 @@ import {
   IsBoolean,
   IsEnum,
   IsInt,
+  IsISO8601,
   IsOptional,
   IsString,
   IsUUID,
@@ -36,6 +37,38 @@ export class SpecialRoutingFlagsDto {
   bulkRequest?: boolean;
 }
 
+/** How a notice left the office; delivery is only claimed when a reference proves it. */
+export enum NotificationChannel {
+  PORTAL = 'PORTAL',
+  EMAIL = 'EMAIL',
+  SMS = 'SMS',
+  IN_PERSON = 'IN_PERSON',
+}
+
+/** Request-scoped authority evidence for a representative or corporate filing. */
+export class FilingAuthorityDto {
+  /** `document_upload.document_type`, e.g. AUTHORIZATION_LETTER or SECRETARY_CERTIFICATE. */
+  @IsString()
+  @Matches(/^[A-Z0-9_]{1,64}$/)
+  documentType!: string;
+
+  /** `document_upload.storage_path` reference for the signed authority document. */
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(512)
+  reference!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  originalName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  mimeType?: string;
+}
+
 export class CreateCtcTdDto {
   @IsUUID()
   propertyId!: string;
@@ -64,6 +97,12 @@ export class CreateCtcTdDto {
   @ValidateNested()
   @Type(() => SpecialRoutingFlagsDto)
   specialRouting?: SpecialRoutingFlagsDto;
+
+  /** Required when capacity is REPRESENTATIVE or CORPORATE_REPRESENTATIVE. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FilingAuthorityDto)
+  authority?: FilingAuthorityDto;
 }
 
 export class ReturnForComplianceDto {
@@ -71,12 +110,22 @@ export class ReturnForComplianceDto {
   @Matches(/\S/)
   @MaxLength(1000)
   deficiencyRemarks!: string;
+
+  @IsOptional()
+  @IsEnum(NotificationChannel)
+  notificationChannel?: NotificationChannel;
+
+  /** Proof the notice reached the applicant; absent means intent only. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  deliveryReference?: string;
 }
 
 export class ResubmitDto {
-  @IsOptional()
+  /** Explicit completion status; a resubmission never implies complete documents. */
   @IsBoolean()
-  documentsComplete?: boolean;
+  documentsComplete!: boolean;
 
   @IsOptional()
   @IsString()
@@ -92,6 +141,20 @@ export class DiscardDto {
 }
 
 export class VerifyRecordAndRptDto {
+  /** The verifier must state the RPT outcome; an unpaid RPT is a 409. */
+  @IsBoolean()
+  rptPaymentVerified!: boolean;
+
+  /** Official receipt or RPT evidence reference kept on the record and audit trail. */
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(512)
+  evidenceReference!: string;
+
+  @IsOptional()
+  @IsISO8601()
+  verifiedAt?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(1000)
@@ -125,6 +188,16 @@ export class PreApproveCertificationDto {
 }
 
 export class ReadyForReleaseDto {
+  @IsOptional()
+  @IsEnum(NotificationChannel)
+  notificationChannel?: NotificationChannel;
+
+  /** Proof the release notice reached the applicant; absent means intent only. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  deliveryReference?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(1000)
