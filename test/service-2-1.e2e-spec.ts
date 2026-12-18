@@ -7,6 +7,7 @@ import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { Prisma } from '../src/generated/prisma/client.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { CLOCK_TOKEN } from '../src/modules/requests/requests.service.js';
 
 /**
  * Service 2.1 through HTTP with an in-memory Prisma stand-in: the real guards,
@@ -429,9 +430,14 @@ const prisma = {
     fn(prisma),
 };
 
+/** Fixed clock so compliance deadlines never depend on the day CI runs. */
+const NOW = new Date('2026-12-18T01:00:00.000Z');
+
 const fixture = await Test.createTestingModule({ imports: [AppModule] })
   .overrideProvider(PrismaService)
   .useValue(prisma)
+  .overrideProvider(CLOCK_TOKEN)
+  .useValue(() => NOW)
   .compile();
 const app = fixture.createNestApplication();
 configureApp(app);
@@ -654,6 +660,37 @@ describe('Service 2.1 certified true copy of tax declaration', () => {
     await post(`/certifications/${heldId}/evaluate`, clerk3)
       .expect(200)
       .expect({ id: heldId, status: 'UNDER_EVALUATION' });
+  });
+
+  it('returns a deficient case through resubmit, never back through evaluation', async () => {
+    const assistant = await login('assistant@qc.example');
+    const clerk3 = await login('clerk3@qc.example');
+
+    const filed = await post(
+      '/certifications/ctc-td',
+      assistant,
+      intakeBody(smallPropertyId, smallTdId),
+    ).expect(201);
+    const returnedId = (filed.body as { id: string }).id;
+
+    await post(`/certifications/${returnedId}/evaluate`, clerk3).expect(200);
+    await post(`/certifications/${returnedId}/return-for-compliance`, clerk3, {
+      deficiencyRemarks: 'Missing owner government ID',
+      notificationChannel: 'PORTAL',
+    }).expect(200);
+
+    await post(`/certifications/${returnedId}/evaluate`, clerk3).expect(409);
+
+    await post(`/certifications/${returnedId}/resubmit`, assistant, {
+      documentsComplete: true,
+    })
+      .expect(200)
+      .expect((res) => {
+        expect(res.body).toMatchObject({
+          id: returnedId,
+          status: 'UNDER_EVALUATION',
+        });
+      });
   });
 
   it('enforces the role matrix with 403', async () => {

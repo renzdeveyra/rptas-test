@@ -8,7 +8,7 @@ import { RbacMatrixService } from '../identity/rbac/rbac-matrix.service.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { AuditLogService } from '../requests/audit-log.service.js';
 import { RequestsService } from '../requests/requests.service.js';
-import type { HolidaySet } from '../requests/working-days.js';
+import type { HolidayCalendar } from '../requests/working-days.js';
 import { NotificationChannel } from './certifications.dto.js';
 import {
   ALLOWED_CERT_TRANSITIONS,
@@ -44,7 +44,7 @@ function principal(
 function certifications(
   prisma: PrismaService,
   clock: () => Date = () => friday,
-  holidays?: HolidaySet,
+  holidays?: HolidayCalendar,
 ): CertificationsService {
   const matrix = new RbacMatrixService();
   const requests = new RequestsService(
@@ -420,6 +420,21 @@ describe('Service 2.1 evaluation and compliance loop', () => {
     ]);
   });
 
+  it.each([
+    'RETURNED_FOR_COMPLIANCE',
+    'UNDER_EVALUATION',
+    'RECORD_AND_RPT_VERIFIED',
+  ] as const)('refuses to start evaluation from %s', async (status) => {
+    const { prisma, updates } = scenario({ status });
+    await expect(
+      certifications(prisma).evaluate(
+        principal('ASSESSMENT_CLERK_III'),
+        requestId,
+      ),
+    ).rejects.toThrow(ConflictException);
+    expect(updates).toEqual([]);
+  });
+
   it('blocks evaluation while the special routing hold stands', async () => {
     const { prisma } = scenario({ status: 'HELD_FOR_SPECIAL_ROUTING' });
     await expect(
@@ -476,11 +491,10 @@ describe('Service 2.1 evaluation and compliance loop', () => {
 
   it('shifts the deadline past a configured holiday', async () => {
     const { prisma } = scenario({ status: 'UNDER_EVALUATION' });
-    const result = await certifications(
-      prisma,
-      () => friday,
-      new Set(['2026-03-10']),
-    ).returnForCompliance(principal('ASSESSMENT_CLERK_III'), requestId, {
+    const result = await certifications(prisma, () => friday, {
+      holidays: new Set(['2026-03-10']),
+      coveredThrough: '2026-12-31',
+    }).returnForCompliance(principal('ASSESSMENT_CLERK_III'), requestId, {
       deficiencyRemarks: 'Missing owner government ID',
     });
     expect(result.complianceDueAt.toISOString()).toBe(
