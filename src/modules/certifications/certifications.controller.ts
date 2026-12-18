@@ -15,6 +15,10 @@ import { RequirePermissions } from '../identity/rbac/require-permissions.decorat
 import {
   CreateCtcTdDto,
   DiscardDto,
+  PreApproveCertificationDto,
+  PrintCertificationDto,
+  ReadyForReleaseDto,
+  ReleaseCertificationDto,
   ResubmitDto,
   ReturnForComplianceDto,
   VerifyRecordAndRptDto,
@@ -88,5 +92,49 @@ export class CertificationsController {
     @Body() body: VerifyRecordAndRptDto,
   ) {
     return this.certifications.verifyRecordAndRpt(principal, id, body);
+  }
+
+  @Post(':id/print')
+  @RequirePermissions('cert:prepare_print')
+  @HttpCode(200)
+  print(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: PrintCertificationDto,
+  ) {
+    return this.certifications.print(principal, id, body);
+  }
+
+  @Post(':id/pre-approve')
+  @RequirePermissions('cert:pre_approve')
+  @HttpCode(200)
+  preApprove(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: PreApproveCertificationDto,
+  ) {
+    return this.certifications.preApprove(principal, id, body);
+  }
+
+  @Post(':id/ready-for-release')
+  @RequirePermissions('release:notify_applicant')
+  @HttpCode(200)
+  markReadyForRelease(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: ReadyForReleaseDto,
+  ) {
+    return this.certifications.markReadyForRelease(principal, id, body);
+  }
+
+  @Post(':id/release')
+  @RequirePermissions('release:handover_document')
+  @HttpCode(200)
+  release(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: ReleaseCertificationDto,
+  ) {
+    return this.certifications.release(principal, id, body);
   }
 }

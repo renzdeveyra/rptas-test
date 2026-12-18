@@ -6,6 +6,8 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import type { Prisma } from '../../generated/prisma/client.js';
 import type { RequestStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuthenticatedPrincipal } from '../identity/identity.types.js';
@@ -26,6 +28,10 @@ import {
 import type {
   CreateCtcTdDto,
   DiscardDto,
+  PreApproveCertificationDto,
+  PrintCertificationDto,
+  ReadyForReleaseDto,
+  ReleaseCertificationDto,
   ResubmitDto,
   ReturnForComplianceDto,
   VerifyRecordAndRptDto,
@@ -53,6 +59,15 @@ export function canTransitionCertification(
     ALLOWED_CERT_TRANSITIONS[from as keyof typeof ALLOWED_CERT_TRANSITIONS] ??
     [];
   return allowed.includes(to);
+}
+
+export function normalizeCertificationNumber(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toUpperCase();
+}
+
+export function generateCertificationNumber(at: Date): string {
+  const stamp = at.toISOString().slice(0, 10).replaceAll('-', '');
+  return `CTC-${stamp}-${randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
 @Injectable()
@@ -353,6 +368,208 @@ export class CertificationsService {
         rptVerifiedAt: verifiedAt,
       };
     });
+  }
+
+  /** Print gate: an official receipt must be verified and nothing outstanding. */
+  async print(
+    principal: AuthenticatedPrincipal,
+    id: string,
+    dto: PrintCertificationDto,
+  ) {
+    const personnelId = this.requirePersonnel(principal);
+    const printedAt = this.clock();
+    const certificationNumber = dto.certificationNumber
+      ? normalizeCertificationNumber(dto.certificationNumber)
+      : generateCertificationNumber(printedAt);
+    return this.prisma.$transaction(async (tx) => {
+      const request = await this.requests.findRequestForActor(id, tx);
+      assertNotTerminal(request.status);
+      assertNotHeld(request.status);
+      this.assertTransition(request.status, 'DOCUMENT_PRINTED');
+      await this.assertPaid(tx, id);
+      const certification = await tx.certificationRequest.findFirst({
+        where: { id },
+        select: { id: true },
+      });
+      if (!certification)
+        throw new NotFoundException('Certification request not found');
+      const printed = await tx.certificationRecord.findFirst({
+        where: { requestId: id },
+        select: { id: true },
+      });
+      if (printed)
+        throw new ConflictException('Certification is already printed');
+      const record = await tx.certificationRecord.create({
+        data: { requestId: id, certificationNumber, printedAt },
+        select: { id: true },
+      });
+      const output = await tx.documentOutput.create({
+        data: {
+          requestId: id,
+          documentType: 'CTC_TD',
+          storagePath: dto.storagePath,
+          certificationRecordId: record.id,
+        },
+        select: { id: true },
+      });
+      await this.requests.transition(tx, {
+        requestId: id,
+        actorId: principal.userAccountId,
+        personnelId,
+        actionPerformed: 'CERTIFICATION_PRINTED',
+        from: request.status,
+        to: 'DOCUMENT_PRINTED',
+        remarks: dto.remarks ?? null,
+        formDataSnapshot: {
+          certificationNumber,
+          printedAt: printedAt.toISOString(),
+          documentOutputId: output.id,
+          storagePath: dto.storagePath,
+        },
+      });
+      return {
+        id,
+        status: 'DOCUMENT_PRINTED' as RequestStatus,
+        certificationNumber,
+        printedAt,
+        documentOutputId: output.id,
+      };
+    });
+  }
+
+  async preApprove(
+    principal: AuthenticatedPrincipal,
+    id: string,
+    dto: PreApproveCertificationDto,
+  ) {
+    const personnelId = this.requirePersonnel(principal);
+    const preApprovedAt = this.clock();
+    return this.prisma.$transaction(async (tx) => {
+      const request = await this.requests.findRequestForActor(id, tx);
+      assertNotTerminal(request.status);
+      assertNotHeld(request.status);
+      this.assertTransition(request.status, 'PRE_APPROVED');
+      const record = await tx.certificationRecord.findFirst({
+        where: { requestId: id },
+        select: { id: true, preApprovedAt: true },
+      });
+      if (!record)
+        throw new ConflictException('Certification has not been printed');
+      if (record.preApprovedAt)
+        throw new ConflictException('Certification is already pre-approved');
+      await tx.certificationRecord.update({
+        where: { requestId: id },
+        data: { preApprovedById: personnelId, preApprovedAt },
+        select: { id: true },
+      });
+      await this.requests.transition(tx, {
+        requestId: id,
+        actorId: principal.userAccountId,
+        personnelId,
+        actionPerformed: 'CERTIFICATION_PRE_APPROVED',
+        from: request.status,
+        to: 'PRE_APPROVED',
+        remarks: dto.remarks ?? null,
+        formDataSnapshot: {
+          certificationRecordId: record.id,
+          preApprovedAt: preApprovedAt.toISOString(),
+        },
+      });
+      return {
+        id,
+        status: 'PRE_APPROVED' as RequestStatus,
+        preApprovedAt,
+      };
+    });
+  }
+
+  async markReadyForRelease(
+    principal: AuthenticatedPrincipal,
+    id: string,
+    dto: ReadyForReleaseDto,
+  ) {
+    const notifiedAt = this.clock();
+    return this.prisma.$transaction(async (tx) => {
+      const request = await this.requests.findRequestForActor(id, tx);
+      assertNotTerminal(request.status);
+      assertNotHeld(request.status);
+      this.assertTransition(request.status, 'READY_FOR_RELEASE');
+      await this.requests.transition(tx, {
+        requestId: id,
+        actorId: principal.userAccountId,
+        personnelId: principal.personnelId,
+        actionPerformed: 'APPLICANT_NOTIFIED',
+        from: request.status,
+        to: 'READY_FOR_RELEASE',
+        remarks: dto.remarks ?? null,
+        formDataSnapshot: { notifiedAt: notifiedAt.toISOString() },
+      });
+      return {
+        id,
+        status: 'READY_FOR_RELEASE' as RequestStatus,
+        notifiedAt,
+      };
+    });
+  }
+
+  async release(
+    principal: AuthenticatedPrincipal,
+    id: string,
+    dto: ReleaseCertificationDto,
+  ) {
+    const personnelId = this.requirePersonnel(principal);
+    const releasedAt = this.clock();
+    return this.prisma.$transaction(async (tx) => {
+      const request = await this.requests.findRequestForActor(id, tx);
+      assertNotTerminal(request.status);
+      assertNotHeld(request.status);
+      this.assertTransition(request.status, 'RELEASED');
+      await this.assertPaid(tx, id);
+      const output = await tx.documentOutput.findFirst({
+        where: { requestId: id, documentType: 'CTC_TD' },
+        select: { id: true, releasedAt: true },
+      });
+      if (!output)
+        throw new ConflictException('No document output is recorded');
+      if (output.releasedAt)
+        throw new ConflictException('Document output is already released');
+      await tx.documentOutput.update({
+        where: { id: output.id },
+        data: { releasedAt },
+        select: { id: true },
+      });
+      await this.requests.transition(tx, {
+        requestId: id,
+        actorId: principal.userAccountId,
+        personnelId,
+        actionPerformed: 'DOCUMENT_RELEASED',
+        from: request.status,
+        to: 'RELEASED',
+        remarks: dto.remarks ?? null,
+        formDataSnapshot: {
+          documentOutputId: output.id,
+          releasedAt: releasedAt.toISOString(),
+          receivedBy: dto.receivedBy ?? null,
+        },
+      });
+      return { id, status: 'RELEASED' as RequestStatus, releasedAt };
+    });
+  }
+
+  private async assertPaid(
+    tx: Prisma.TransactionClient,
+    requestId: string,
+  ): Promise<void> {
+    const [verified, outstanding] = await Promise.all([
+      tx.payment.count({ where: { requestId, status: 'OR_VERIFIED' } }),
+      tx.payment.count({ where: { requestId, status: 'ORDER_ISSUED' } }),
+    ]);
+    if (verified === 0)
+      throw new ConflictException(
+        'No verified official receipt for this request',
+      );
+    if (outstanding > 0)
+      throw new ConflictException('An order of payment is still outstanding');
   }
 
   private has(
