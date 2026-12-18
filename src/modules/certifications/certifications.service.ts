@@ -26,14 +26,7 @@ import {
   assertNotTerminal,
 } from '../requests/requests.service.js';
 import { specialRoutingReasons } from '../requests/special-routing.js';
-import {
-  COMPLIANCE_WORKING_DAYS,
-  complianceDeadline,
-  DEFAULT_HOLIDAY_CALENDAR,
-  HOLIDAY_CALENDAR_TOKEN,
-  hasDeadlineElapsed,
-  type HolidayCalendar,
-} from '../requests/working-days.js';
+import { hasDeadlineElapsed } from '../requests/working-days.js';
 import {
   type CreateCtcTdDto,
   type DiscardDto,
@@ -79,6 +72,21 @@ export const EVALUATION_ENTRY_STATUSES: readonly RequestStatus[] = [
   'SUBMITTED',
 ];
 
+/**
+ * Nothing in the schema records that a compliance notice was served, and a
+ * `complianceDueAt` written before this change started a period from a notice
+ * that was never served. A stored deadline therefore cannot stand in for proof,
+ * so no compliance period is started, ended, or enforced. Flip this when the
+ * notice rule and the column that records service land.
+ */
+const NOTICE_SERVICE_RECORDED: boolean = false;
+
+function hasVerifiedNotice(request: {
+  complianceNotifiedAt: Date | null;
+}): boolean {
+  return NOTICE_SERVICE_RECORDED && request.complianceNotifiedAt !== null;
+}
+
 export function normalizeCertificationNumber(value: string): string {
   return value.trim().replace(/\s+/g, ' ').toUpperCase();
 }
@@ -117,9 +125,6 @@ export class CertificationsService {
     @Optional()
     @Inject(CLOCK_TOKEN)
     private readonly clock: () => Date = () => new Date(),
-    @Optional()
-    @Inject(HOLIDAY_CALENDAR_TOKEN)
-    private readonly holidays: HolidayCalendar = DEFAULT_HOLIDAY_CALENDAR,
   ) {}
 
   assertTransition(from: RequestStatus, to: RequestStatus): void {
@@ -259,9 +264,8 @@ export class CertificationsService {
     dto: ReturnForComplianceDto,
   ) {
     const personnelId = this.requirePersonnel(principal);
-    const notifiedAt = this.clock();
-    const dueAt = complianceDeadline(notifiedAt, this.holidays);
-    const notification = this.notificationIntent(dto, notifiedAt);
+    const recordedAt = this.clock();
+    const notification = this.notificationIntent(dto, recordedAt);
     return this.prisma.$transaction(async (tx) => {
       const request = await this.requireCertification(tx, id);
       assertNotTerminal(request.status);
@@ -277,22 +281,17 @@ export class CertificationsService {
         remarks: dto.deficiencyRemarks,
         formDataSnapshot: {
           deficiencyRemarks: dto.deficiencyRemarks,
-          complianceNotifiedAt: notifiedAt.toISOString(),
-          complianceDueAt: dueAt.toISOString(),
-          workingDays: COMPLIANCE_WORKING_DAYS,
+          complianceNotifiedAt: null,
+          complianceDueAt: null,
           notification,
         },
-        data: {
-          deficiencyRemarks: dto.deficiencyRemarks,
-          complianceNotifiedAt: notifiedAt,
-          complianceDueAt: dueAt,
-        },
+        data: { deficiencyRemarks: dto.deficiencyRemarks },
       });
       return {
         id,
         status: COMPLIANCE_STATUS,
-        complianceNotifiedAt: notifiedAt,
-        complianceDueAt: dueAt,
+        complianceNotifiedAt: null,
+        complianceDueAt: null,
         notificationChannel: notification.channel,
         deliveryVerified: notification.deliveryVerified,
       };
@@ -319,11 +318,9 @@ export class CertificationsService {
         throw new ConflictException(
           `Request is ${request.status}, not returned for compliance`,
         );
+      // The stored deadline is carried into the audit snapshot as history, but
+      // it cannot end a period that no served notice ever started.
       const dueAt = request.complianceDueAt;
-      if (dueAt && hasDeadlineElapsed(dueAt, completedAt))
-        throw new ConflictException(
-          'The 15-working-day compliance period has elapsed',
-        );
       this.assertTransition(request.status, 'UNDER_EVALUATION');
       await this.requests.transition(tx, {
         requestId: id,
@@ -365,6 +362,10 @@ export class CertificationsService {
       if (request.status !== COMPLIANCE_STATUS)
         throw new ConflictException(
           `Request is ${request.status}, not returned for compliance`,
+        );
+      if (!hasVerifiedNotice(request))
+        throw new ConflictException(
+          'Non-compliance discard is paused for Service 2.1 until a served compliance notice is recorded',
         );
       const dueAt = request.complianceDueAt;
       if (!dueAt)
