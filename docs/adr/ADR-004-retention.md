@@ -1,5 +1,5 @@
 # ADR-004: Protect evidence and scope soft deletion to accounts
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18 | **Author:** Astra
 
 ## Context
@@ -7,7 +7,7 @@ QC requires immutable snapshots and restricted PII; no purge schedule is specifi
 Unconditional login uniqueness conflicts with reuse, while legal references must stay traceable.
 
 ## Decision
-Propose live-only identifier uniqueness WHERE deleted_at IS NULL; retire accounts without reassigning UUIDs.
+Enforce live-only identifier uniqueness WHERE deleted_at IS NULL; retire accounts without reassigning UUIDs.
 Restrict FKs, deny evidence deletion, enforce append-only logs and minimize snapshots. No purge pending legal schedule.
 
 ## Rejected Alternative
@@ -21,4 +21,4 @@ Restrict FKs, deny evidence deletion, enforce append-only logs and minimize snap
 ## Rollback Plan
 - Block identifier reuse, reconcile duplicates, add full uniqueness before dropping partial index; preserve historical evidence and actor links.
 ## Verification Proof
-- After approval test duplicate live login rejection, new subject after retirement, retained actor FK and denied log UPDATE, DELETE and TRUNCATE.
+- Test duplicate live login rejection, new subject after retirement, retained actor FK and denied log UPDATE, DELETE and TRUNCATE.

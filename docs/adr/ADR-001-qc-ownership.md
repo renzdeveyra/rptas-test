@@ -1,5 +1,5 @@
 # ADR-001: Scope cases to QC and the verified filer
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18 | **Author:** Astra
 
 ## Context

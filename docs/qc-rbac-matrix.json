@@ -32,7 +32,8 @@
     "taxmap:plot_gis",
     "td:print_noa_and_td",
     "td:pre_approve",
-    "td:final_approve_post",
+    "td:final_approve",
+    "td:post_approved",
     "td:encode_annotation",
     "cert:prepare_print",
     "cert:pre_approve",
@@ -132,6 +133,7 @@
         "request:discard_non_compliance",
         "request:verify_rpt_payment",
         "payment:issue_order_of_payment",
+        "payment:verify_or",
         "payment:read",
         "inspection:conduct",
         "faas:prepare_manual",
@@ -192,6 +194,7 @@
         "request:read_all",
         "faas:encode_print",
         "td:print_noa_and_td",
+        "td:post_approved",
         "td:encode_annotation"
       ]
     },
@@ -246,7 +249,7 @@
       "permissions": [
         "request:read_all",
         "request:route_special",
-        "td:final_approve_post",
+        "td:final_approve",
         "cert:approve_sign",
         "audit:read_logs"
       ]
