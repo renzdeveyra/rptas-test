@@ -7,6 +7,8 @@ export default defineConfig({
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: 'postgresql://localhost:5432/rptas_test',
+      JWT_SECRET: 'test-only-jwt-secret-not-for-production',
+      JWT_EXPIRES_IN: '15m',
     },
   },
 });

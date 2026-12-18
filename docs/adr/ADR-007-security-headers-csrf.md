@@ -1,5 +1,5 @@
 # ADR-007: Enable security headers and Fetch-Metadata CSRF protection
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18 | **Author:** Astra
 
 ## Context
