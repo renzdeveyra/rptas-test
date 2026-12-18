@@ -1,0 +1,269 @@
+{
+  "lgu": "Quezon City",
+  "sourceDocument": "OCAs Citizen's Charter 2026 (1st Edition)",
+  "divisions": [
+    { "code": "OCA", "name": "Office of the City Assessor (Executive)" },
+    { "code": "PVSD", "name": "Property Valuation Standard Division" },
+    { "code": "TMD", "name": "Tax Mapping Division" },
+    { "code": "PAD", "name": "Property Appraisal Division" },
+    { "code": "EDP", "name": "Electronic Data Processing Division" },
+    { "code": "ARMD", "name": "Assessment Records Management Division" },
+    { "code": "ADMIN", "name": "Administrative Division (Records Section)" }
+  ],
+  "permissionCatalog": [
+    "request:create_own",
+    "request:read_own",
+    "request:read_all",
+    "request:intake_assist",
+    "request:evaluate",
+    "request:return_for_compliance",
+    "request:discard_non_compliance",
+    "request:verify_rpt_payment",
+    "request:route_special",
+    "payment:issue_order_of_payment",
+    "payment:verify_or",
+    "payment:read",
+    "inspection:assign",
+    "inspection:conduct",
+    "faas:prepare_manual",
+    "faas:encode_print",
+    "faas:review_approve",
+    "taxmap:assign_pin",
+    "taxmap:plot_gis",
+    "td:print_noa_and_td",
+    "td:pre_approve",
+    "td:final_approve_post",
+    "td:encode_annotation",
+    "cert:prepare_print",
+    "cert:pre_approve",
+    "cert:approve_sign",
+    "cert:affix_dry_seal",
+    "release:notify_applicant",
+    "release:handover_document",
+    "release:forward_for_mailing",
+    "audit:read_logs",
+    "admin:manage_roles_users",
+    "admin:manage_reference_tables"
+  ],
+  "roles": [
+    {
+      "code": "CITIZEN_APPLICANT",
+      "title": "Property Owner / Authorized Representative",
+      "userType": "CITIZEN",
+      "division": null,
+      "stations": [],
+      "permissions": [
+        "request:create_own",
+        "request:read_own"
+      ]
+    },
+    {
+      "code": "OFFICE_AIDE",
+      "title": "Office Aide",
+      "userType": "PERSONNEL",
+      "division": "ADMIN",
+      "stations": ["KIOSK_INTAKE", "INTERNAL_TRANSMITTAL"],
+      "permissions": [
+        "request:read_all",
+        "request:intake_assist"
+      ]
+    },
+    {
+      "code": "ADMIN_ASSISTANT",
+      "title": "Administrative Assistant / Records Officer",
+      "userType": "PERSONNEL",
+      "division": "ADMIN",
+      "stations": ["RECORDS_INTAKE", "DTS_ROUTING", "MAILING"],
+      "permissions": [
+        "request:read_all",
+        "request:intake_assist",
+        "request:evaluate",
+        "request:return_for_compliance",
+        "request:route_special",
+        "release:notify_applicant",
+        "release:handover_document",
+        "release:forward_for_mailing"
+      ]
+    },
+    {
+      "code": "ASSESSMENT_CLERK_II",
+      "title": "Assessment Clerk II (ARMD Processing & Releasing)",
+      "userType": "PERSONNEL",
+      "division": "ARMD",
+      "stations": ["CTC_PROCESSING", "RELEASING"],
+      "permissions": [
+        "request:read_all",
+        "request:intake_assist",
+        "payment:verify_or",
+        "payment:read",
+        "cert:prepare_print",
+        "cert:pre_approve",
+        "release:notify_applicant",
+        "release:handover_document",
+        "release:forward_for_mailing"
+      ]
+    },
+    {
+      "code": "ASSESSMENT_CLERK_III",
+      "title": "Assessment Clerk III (ARMD Evaluator)",
+      "userType": "PERSONNEL",
+      "division": "ARMD",
+      "stations": ["CTC_EVALUATION"],
+      "permissions": [
+        "request:read_all",
+        "request:evaluate",
+        "request:return_for_compliance",
+        "request:discard_non_compliance",
+        "request:verify_rpt_payment",
+        "payment:issue_order_of_payment",
+        "payment:read"
+      ]
+    },
+    {
+      "code": "LAOO_EVALUATOR",
+      "title": "Local Assessment Operations Officer (PVSD / PAD)",
+      "userType": "PERSONNEL",
+      "division": "PVSD",
+      "stations": ["TD_EVALUATION", "STATION_1", "STATION_3", "FIELD_INSPECTION"],
+      "permissions": [
+        "request:read_all",
+        "request:evaluate",
+        "request:return_for_compliance",
+        "request:discard_non_compliance",
+        "request:verify_rpt_payment",
+        "payment:issue_order_of_payment",
+        "payment:read",
+        "inspection:conduct",
+        "faas:prepare_manual",
+        "faas:review_approve"
+      ]
+    },
+    {
+      "code": "TAX_MAPPER",
+      "title": "Tax Mapper (TMD)",
+      "userType": "PERSONNEL",
+      "division": "TMD",
+      "stations": ["STATION_1", "TMD_CERTIFICATIONS"],
+      "permissions": [
+        "request:read_all",
+        "request:evaluate",
+        "request:return_for_compliance",
+        "request:verify_rpt_payment",
+        "payment:issue_order_of_payment",
+        "payment:verify_or",
+        "payment:read",
+        "faas:prepare_manual",
+        "taxmap:assign_pin",
+        "taxmap:plot_gis",
+        "cert:prepare_print",
+        "cert:affix_dry_seal",
+        "release:notify_applicant",
+        "release:handover_document"
+      ]
+    },
+    {
+      "code": "DATA_CONTROLLER",
+      "title": "Data Controller (EDP)",
+      "userType": "PERSONNEL",
+      "division": "EDP",
+      "stations": ["STATION_1", "STATION_2", "EDP_CERTIFICATIONS"],
+      "permissions": [
+        "request:read_all",
+        "request:evaluate",
+        "request:return_for_compliance",
+        "request:verify_rpt_payment",
+        "payment:issue_order_of_payment",
+        "payment:verify_or",
+        "payment:read",
+        "faas:prepare_manual",
+        "faas:encode_print",
+        "cert:prepare_print",
+        "release:notify_applicant",
+        "release:handover_document"
+      ]
+    },
+    {
+      "code": "COMPUTER_OPERATOR",
+      "title": "Computer Operator / Data Encoder (EDP)",
+      "userType": "PERSONNEL",
+      "division": "EDP",
+      "stations": ["STATION_2", "STATION_4", "STATION_6_POSTING"],
+      "permissions": [
+        "request:read_all",
+        "faas:encode_print",
+        "td:print_noa_and_td",
+        "td:encode_annotation"
+      ]
+    },
+    {
+      "code": "SECTION_CHIEF",
+      "title": "Section Chief / Asst. Division Head",
+      "userType": "PERSONNEL",
+      "division": "PVSD",
+      "stations": ["STATION_3", "STATION_4"],
+      "permissions": [
+        "request:read_all",
+        "faas:review_approve",
+        "td:print_noa_and_td",
+        "cert:pre_approve",
+        "audit:read_logs"
+      ]
+    },
+    {
+      "code": "DIVISION_HEAD",
+      "title": "Division Chief / Chief Appraiser",
+      "userType": "PERSONNEL",
+      "division": "PAD",
+      "stations": ["STATION_3", "DIVISION_APPROVAL"],
+      "permissions": [
+        "request:read_all",
+        "inspection:assign",
+        "faas:review_approve",
+        "cert:approve_sign",
+        "audit:read_logs"
+      ]
+    },
+    {
+      "code": "ASST_CITY_ASSESSOR_OPS",
+      "title": "Assistant City Assessor for Operations",
+      "userType": "PERSONNEL",
+      "division": "OCA",
+      "stations": ["STATION_5"],
+      "permissions": [
+        "request:read_all",
+        "faas:review_approve",
+        "td:pre_approve",
+        "cert:approve_sign",
+        "audit:read_logs"
+      ]
+    },
+    {
+      "code": "CITY_ASSESSOR",
+      "title": "City Assessor",
+      "userType": "PERSONNEL",
+      "division": "OCA",
+      "stations": ["STATION_6", "SPECIAL_ROUTING"],
+      "permissions": [
+        "request:read_all",
+        "request:route_special",
+        "td:final_approve_post",
+        "cert:approve_sign",
+        "audit:read_logs"
+      ]
+    },
+    {
+      "code": "SYSTEM_ADMIN",
+      "title": "System Administrator (EDP)",
+      "userType": "PERSONNEL",
+      "division": "EDP",
+      "stations": [],
+      "permissions": [
+        "request:read_all",
+        "payment:read",
+        "audit:read_logs",
+        "admin:manage_roles_users",
+        "admin:manage_reference_tables"
+      ]
+    }
+  ]
+}

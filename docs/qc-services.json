@@ -1,0 +1,659 @@
+{
+  "lgu": "Quezon City",
+  "office": "Office of the City Assessor",
+  "sourceDocument": "OCAs Citizen's Charter 2026 (1st Edition)",
+  "globalRules": {
+    "incompleteDiscardWorkingDays": 15,
+    "unclaimedTdMailAfterDays": 5,
+    "lateFilingThresholdDays": 60,
+    "lateFilingPenaltyPhp": 2000,
+    "specialRoutingMinAreaSqm": 5000,
+    "specialRoutingServiceCode": "5.0"
+  },
+  "services": [
+    {
+      "code": "1.1",
+      "name": "Issuance of New Tax Declaration - Transfer of Ownership",
+      "requestType": "TAX_DECLARATION",
+      "classification": ["COMPLEX", "HIGHLY_TECHNICAL"],
+      "slice": 1,
+      "leadDivision": "PVSD",
+      "involvedDivisions": ["OCA", "PVSD", "TMD", "EDP", "ARMD", "PAD", "ADMIN"],
+      "submissionChannels": ["ONLINE_PORTAL", "ON_PREMISE_KIOSK"],
+      "sla": {
+        "statutoryDays": [7, 21],
+        "onlineMinutes": 3345,
+        "onPremiseMinutes": 3360
+      },
+      "requiresFieldInspection": false,
+      "requiresRptPaymentCheck": true,
+      "requiresCityAssessorPreClearance": false,
+      "fees": [
+        {
+          "code": "LATE_FILING_PENALTY",
+          "label": "Late Filing Penalty (Ord. SP-2361 S-2014)",
+          "amountPhp": 2000,
+          "unit": "REQUEST",
+          "conditional": true,
+          "condition": "Filed more than 60 days from TCT/CCT issuance"
+        }
+      ],
+      "requiredForms": ["iDeclare Easy Online Form"],
+      "standardDocuments": [
+        "CTC_NEW_TCT_OR_CCT",
+        "NOTARIZED_DEED_OF_CONVEYANCE",
+        "BIR_ECAR",
+        "TRANSFER_TAX_RECEIPT_AND_BILL",
+        "PROPERTY_PHOTO_3X5_NON_CONDO",
+        "OWNER_GOV_ID_3_SIGNATURES",
+        "UPDATED_RPT_PAYMENT"
+      ],
+      "workflowStages": [
+        "SUBMITTED",
+        "UNDER_EVALUATION",
+        "RETURNED_FOR_COMPLIANCE",
+        "DISCARDED_NON_COMPLIANCE",
+        "AWAITING_PAYMENT",
+        "STATION_1_MANUAL_FAAS",
+        "STATION_2_FAAS_ENCODED",
+        "STATION_3_FAAS_APPROVED",
+        "STATION_4_TD_NOA_PRINTED",
+        "STATION_5_PRE_APPROVED",
+        "STATION_6_APPROVED_AND_POSTED",
+        "READY_FOR_RELEASE",
+        "RELEASED",
+        "FORWARDED_FOR_MAILING"
+      ]
+    },
+    {
+      "code": "1.2",
+      "name": "Issuance of New Tax Declaration - Consolidation/Segregation",
+      "requestType": "TAX_DECLARATION",
+      "classification": ["HIGHLY_TECHNICAL"],
+      "slice": 2,
+      "leadDivision": "TMD",
+      "involvedDivisions": ["OCA", "TMD", "EDP", "PAD", "ARMD", "PVSD"],
+      "submissionChannels": ["ONLINE_PORTAL", "ON_PREMISE_KIOSK"],
+      "sla": {
+        "statutoryDays": [21],
+        "onlineMinutes": 4425,
+        "onPremiseMinutes": 4440
+      },
+      "requiresFieldInspection": false,
+      "requiresTaxMapPlotting": true,
+      "requiresRptPaymentCheck": true,
+      "requiresCityAssessorPreClearance": false,
+      "fees": [
+        {
+          "code": "LATE_FILING_PENALTY",
+          "label": "Late Filing Penalty (Ord. SP-2361 S-2014)",
+          "amountPhp": 2000,
+          "unit": "REQUEST",
+          "conditional": true,
+          "condition": "Filed more than 60 days from TCT/CCT issuance"
+        }
+      ],
+      "requiredForms": ["iDeclare Easy Online Form"],
+      "standardDocuments": [
+        "CTC_NEW_TCT_OR_CCT",
+        "APPROVED_SUBDIVISION_PLAN",
+        "PROPERTY_PHOTO_3X5_NON_CONDO",
+        "OWNER_GOV_ID_3_SIGNATURES",
+        "UPDATED_RPT_PAYMENT"
+      ],
+      "workflowStages": [
+        "SUBMITTED",
+        "UNDER_EVALUATION",
+        "RETURNED_FOR_COMPLIANCE",
+        "DISCARDED_NON_COMPLIANCE",
+        "AWAITING_PAYMENT",
+        "STATION_1_MANUAL_FAAS",
+        "PIN_ASSIGNED_AND_PLOTTED",
+        "STATION_2_FAAS_ENCODED",
+        "STATION_3_FAAS_APPROVED",
+        "STATION_4_TD_NOA_PRINTED",
+        "STATION_5_PRE_APPROVED",
+        "STATION_6_APPROVED_AND_POSTED",
+        "READY_FOR_RELEASE",
+        "RELEASED",
+        "FORWARDED_FOR_MAILING"
+      ]
+    },
+    {
+      "code": "1.3",
+      "name": "Issuance of New Tax Declaration - New Assessment / Reassessment of Improvements, Machinery & Other Structures",
+      "requestType": "TAX_DECLARATION",
+      "classification": ["COMPLEX"],
+      "slice": 2,
+      "leadDivision": "PAD",
+      "involvedDivisions": ["OCA", "TMD", "EDP", "PAD", "ARMD", "PVSD"],
+      "submissionChannels": ["ONLINE_PORTAL", "ON_PREMISE_KIOSK"],
+      "sla": {
+        "statutoryDays": [7],
+        "onlineMinutes": 2910,
+        "onPremiseMinutes": 2955
+      },
+      "requiresFieldInspection": true,
+      "requiresRptPaymentCheck": false,
+      "requiresCityAssessorPreClearance": true,
+      "fees": [],
+      "requiredForms": ["iDeclare Easy Online Form", "Sworn Statement (for Machinery)"],
+      "standardDocuments": [
+        "BUILDING_OR_RENOVATION_PERMIT",
+        "APPROVED_BUILDING_PLAN",
+        "PROPERTY_PHOTO_3X5_NON_CONDO",
+        "OWNER_GOV_ID_3_SIGNATURES"
+      ],
+      "workflowStages": [
+        "SUBMITTED",
+        "ENDORSED_TO_CITY_ASSESSOR",
+        "ASSIGNED_TO_APPRAISER",
+        "INSPECTION_SCHEDULED",
+        "INSPECTION_COMPLETED",
+        "STATION_1_MANUAL_FAAS",
+        "PIN_ASSIGNED",
+        "STATION_2_FAAS_ENCODED",
+        "STATION_3_FAAS_APPROVED",
+        "STATION_4_TD_NOA_PRINTED",
+        "STATION_5_PRE_APPROVED",
+        "STATION_6_APPROVED_AND_POSTED",
+        "READY_FOR_RELEASE",
+        "RELEASED",
+        "FORWARDED_FOR_MAILING"
+      ]
+    },
+    {
+      "code": "1.4",
+      "name": "Issuance of New Tax Declaration - Correction / Updating of Entry",
+      "requestType": "TAX_DECLARATION",
+      "classification": ["COMPLEX", "HIGHLY_TECHNICAL"],
+      "slice": 2,
+      "leadDivision": "PVSD",
+      "involvedDivisions": ["OCA", "PVSD", "TMD", "EDP", "ARMD", "PAD", "ADMIN"],
+      "submissionChannels": ["ONLINE_PORTAL", "ON_PREMISE_KIOSK"],
+      "sla": {
+        "statutoryDays": [7, 21],
+        "onlineMinutes": 3045,
+        "onPremiseMinutes": 3060
+      },
+      "requiresFieldInspection": false,
+      "requiresRptPaymentCheck": true,
+      "requiresCityAssessorPreClearance": false,
+      "fees": [],
+      "requiredForms": ["iDeclare Easy Online Form"],
+      "standardDocuments": [
+        "UPDATED_RPT_PAYMENT",
+        "LETTER_REQUEST_TO_CITY_ASSESSOR",
+        "OWNER_GOV_ID_3_SIGNATURES",
+        "CTC_TCT_OR_CCT"
+      ],
+      "workflowStages": [
+        "SUBMITTED",
+        "UNDER_EVALUATION",
+        "RETURNED_FOR_COMPLIANCE",
+        "DISCARDED_NON_COMPLIANCE",
+        "STATION_1_MANUAL_FAAS",
+        "STATION_2_FAAS_ENCODED",
+        "STATION_3_FAAS_APPROVED",
+        "STATION_4_TD_NOA_PRINTED",
+        "STATION_5_PRE_APPROVED",
+        "STATION_6_APPROVED_AND_POSTED",
+        "READY_FOR_RELEASE",
+        "RELEASED",
+        "FORWARDED_FOR_MAILING"
+      ]
+    },
+    {
+      "code": "1.5",
+      "name": "Issuance of New Tax Declaration - Declaration of New/Undeclared Land (Titled Property)",
+      "requestType": "TAX_DECLARATION",
+      "classification": ["HIGHLY_TECHNICAL"],
+      "slice": 3,
+      "leadDivision": "TMD",
+      "involvedDivisions": ["OCA", "TMD", "EDP", "PAD", "ARMD", "PVSD"],
+      "submissionChannels": ["ONLINE_PORTAL", "ON_PREMISE_KIOSK", "ON_PREMISE_COUNTER"],
+      "sla": {
+        "statutoryDays": [21],
+        "onlineMinutes": 6610,
+        "onPremiseMinutes": 6625
+      },
+      "requiresFieldInspection": true,
+      "requiresTaxMapPlotting": true,
+      "requiresRptPaymentCheck": false,
+      "requiresCityAssessorPreClearance": true,
+      "fees": [
+        {
+          "code": "LATE_FILING_PENALTY_PER_TCT",
+          "label": "Late Filing Penalty per TCT (Ord. SP-2361 S-2014)",
+          "amountPhp": 2000,
+          "unit": "TCT",
+          "conditional": true,
+          "condition": "Filed more than 60 days from OCT/TCT issuance"
+        }
+      ],
+      "requiredForms": ["iDeclare Easy Online Form"],
+      "standardDocuments": [
+        "CTC_OCT_OR_TCT",
+        "DENR_DAR_PATENT_OR_APPLICATION",
+        "APPROVED_SURVEY_OR_SUBDIVISION_PLAN",
+        "COURT_ORDER_AND_FINALITY",
+        "PROPERTY_PHOTO_3X5"
+      ],
+      "workflowStages": [
+        "SUBMITTED",
+        "ENDORSED_TO_CITY_ASSESSOR",
+        "TMD_RESEARCH_AND_CONFLICT_CHECK",
+        "DENIED",
+        "INSPECTION_AND_PLOTTING",
+        "STATION_1_MANUAL_FAAS",
+        "STATION_2_FAAS_ENCODED",
+        "STATION_3_FAAS_APPROVED",
+        "STATION_4_TD_NOA_PRINTED",
+        "STATION_5_PRE_APPROVED",
+        "STATION_6_APPROVED_AND_POSTED",
+        "AWAITING_PAYMENT",
+        "READY_FOR_RELEASE",
+        "RELEASED"
+      ]
+    },
+    {
+      "code": "2.1",
+      "name": "Issuance of Certified True Copy of Tax Declaration",
+      "requestType": "CERTIFICATION",
+      "classification": ["SIMPLE"],
+      "slice": 1,
+      "leadDivision": "ARMD",
+      "involvedDivisions": ["OCA", "ARMD"],
+      "submissionChannels": ["ONLINE_PORTAL", "ON_PREMISE_KIOSK"],
+      "sla": {
+        "statutoryDays": [3],
+        "onlineMinutes": 135,
+        "onPremiseMinutes": 155
+      },
+      "requiresFieldInspection": false,
+      "requiresRptPaymentCheck": true,
+      "requiresCityAssessorPreClearance": false,
+      "fees": [
+        {
+          "code": "SECRETARY_FEE_CTC_TD",
+          "label": "Secretary's Fee - Certified True Copy of TD",
+          "amountPhp": 100,
+          "unit": "COPY",
+          "conditional": false
+        }
+      ],
+      "requiredForms": ["iDeclare Easy Online Form"],
+      "standardDocuments": [
+        "OWNER_GOV_ID_3_SIGNATURES",
+        "PROOF_OF_OWNERSHIP",
+        "UPDATED_RPT_PAYMENT"
+      ],
+      "workflowStages": [
+        "SUBMITTED",
+        "UNDER_EVALUATION",
+        "RETURNED_FOR_COMPLIANCE",
+        "DISCARDED_NON_COMPLIANCE",
+        "RECORD_AND_RPT_VERIFIED",
+        "ORDER_OF_PAYMENT_ISSUED",
+        "PAYMENT_VERIFIED",
+        "DOCUMENT_PRINTED",
+        "PRE_APPROVED",
+        "READY_FOR_RELEASE",
+        "RELEASED"
+      ]
+    },
+    {
+      "code": "2.2",
+      "name": "Issuance of Certified Copy of Tax Map",
+      "requestType": "CERTIFICATION",
+      "classification": ["SIMPLE"],
+      "slice": 2,
+      "leadDivision": "TMD",
+      "involvedDivisions": ["OCA", "TMD"],
+      "submissionChannels": ["ON_PREMISE_COUNTER", "ONLINE_EMAIL"],
+      "sla": {
+        "statutoryDays": [3],
+        "onlineMinutes": 265,
+        "onPremiseMinutes": 250
+      },
+      "requiresFieldInspection": false,
+      "requiresRptPaymentCheck": true,
+      "requiresCityAssessorPreClearance": false,
+      "fees": [
+        {
+          "code": "SECRETARY_FEE_TAX_MAP",
+          "label": "Secretary's Fee - Certified Copy of Tax Map",
+          "amountPhp": 400,
+          "unit": "REQUEST",
+          "conditional": false
+        }
+      ],
+      "requiredForms": ["QCG.OCAs.OCAs.F.07"],
+      "standardDocuments": [
+        "APPLICATION_FORM_F07",
+        "OWNER_GOV_ID_3_SIGNATURES",
+        "PROOF_OF_OWNERSHIP_OR_REF",
+        "UPDATED_RPT_PAYMENT"
+      ],
+      "workflowStages": [
+        "SUBMITTED",
+        "UNDER_EVALUATION",
+        "CLAIM_STUB_ISSUED",
+        "DOCUMENT_PREPARED",
+        "APPROVED_BY_DIVISION",
+        "ORDER_OF_PAYMENT_ISSUED",
+        "PAYMENT_VERIFIED",
+        "DRY_SEAL_AFFIXED",
+        "RELEASED"
+      ]
+    },
+    {
+      "code": "2.3",
+      "name": "Issuance of Certification for Adjoining Lot Ownership",
+      "requestType": "CERTIFICATION",
+      "classification": ["SIMPLE"],
+      "slice": 2,
+      "leadDivision": "TMD",
+      "involvedDivisions": ["OCA", "TMD"],
+      "submissionChannels": ["ON_PREMISE_COUNTER", "ONLINE_EMAIL"],
+      "sla": {
+        "statutoryDays": [3],
+        "onlineMinutes": 265,
+        "onPremiseMinutes": 250
+      },
+      "requiresFieldInspection": false,
+      "requiresRptPaymentCheck": true,
+      "requiresCityAssessorPreClearance": false,
+      "fees": [
+        {
+          "code": "SECRETARY_FEE_ADJOINING_LOT",
+          "label": "Secretary's Fee - Adjoining Lot Ownership",
+          "amountPhp": 100,
+          "unit": "REQUEST",
+          "conditional": false
+        }
+      ],
+      "requiredForms": ["QCG.OCAs.OCAs.F.07"],
+      "standardDocuments": [
+        "APPLICATION_FORM_F07",
+        "OWNER_GOV_ID_3_SIGNATURES",
+        "PROOF_OF_OWNERSHIP_OR_REF",
+        "UPDATED_RPT_PAYMENT"
+      ],
+      "workflowStages": [
+        "SUBMITTED",
+        "UNDER_EVALUATION",
+        "CLAIM_STUB_ISSUED",
+        "DOCUMENT_PREPARED",
+        "APPROVED_BY_DIVISION",
+        "ORDER_OF_PAYMENT_ISSUED",
+        "PAYMENT_VERIFIED",
+        "DRY_SEAL_AFFIXED",
+        "RELEASED"
+      ]
+    },
+    {
+      "code": "2.4",
+      "name": "Issuance of Certification for Property Location",
+      "requestType": "CERTIFICATION",
+      "classification": ["SIMPLE"],
+      "slice": 2,
+      "leadDivision": "TMD",
+      "involvedDivisions": ["OCA", "TMD"],
+      "submissionChannels": ["ON_PREMISE_COUNTER", "ONLINE_EMAIL"],
+      "sla": {
+        "statutoryDays": [3],
+        "onlineMinutes": 265,
+        "onPremiseMinutes": 250
+      },
+      "requiresFieldInspection": false,
+      "requiresRptPaymentCheck": true,
+      "requiresCityAssessorPreClearance": false,
+      "fees": [
+        {
+          "code": "SECRETARY_FEE_PROPERTY_LOCATION",
+          "label": "Secretary's Fee - Property Location",
+          "amountPhp": 100,
+          "unit": "REQUEST",
+          "conditional": false
+        }
+      ],
+      "requiredForms": ["QCG.OCAs.OCAs.F.07"],
+      "standardDocuments": [
+        "APPLICATION_FORM_F07",
+        "OWNER_GOV_ID_3_SIGNATURES",
+        "PROOF_OF_OWNERSHIP_OR_REF",
+        "UPDATED_RPT_PAYMENT"
+      ],
+      "workflowStages": [
+        "SUBMITTED",
+        "UNDER_EVALUATION",
+        "CLAIM_STUB_ISSUED",
+        "DOCUMENT_PREPARED",
+        "APPROVED_BY_DIVISION",
+        "ORDER_OF_PAYMENT_ISSUED",
+        "PAYMENT_VERIFIED",
+        "DRY_SEAL_AFFIXED",
+        "RELEASED"
+      ]
+    },
+    {
+      "code": "2.5",
+      "name": "Issuance of Certification for Property Holdings / No Property / No or With Improvement",
+      "requestType": "CERTIFICATION",
+      "classification": ["SIMPLE"],
+      "slice": 2,
+      "leadDivision": "EDP",
+      "involvedDivisions": ["OCA", "EDP"],
+      "submissionChannels": ["ON_PREMISE_COUNTER", "ONLINE_EMAIL"],
+      "sla": {
+        "statutoryDays": [3],
+        "onlineMinutes": 380,
+        "onPremiseMinutes": 375
+      },
+      "requiresFieldInspection": false,
+      "requiresRptPaymentCheck": true,
+      "requiresCityAssessorPreClearance": false,
+      "fees": [
+        {
+          "code": "SECRETARY_FEE_HOLDINGS_BASE",
+          "label": "Secretary's Fee - Property Holdings / Improvement",
+          "amountPhp": 100,
+          "unit": "COPY",
+          "conditional": false
+        },
+        {
+          "code": "ADDITIONAL_PROPERTY_FEE",
+          "label": "Fee for Additional Property Holding",
+          "amountPhp": 50,
+          "unit": "ADDITIONAL_PROPERTY",
+          "conditional": true,
+          "condition": "Issued via supplemental Order of Payment if multiple properties are found"
+        }
+      ],
+      "requiredForms": ["QCG.OCAs.OCAs.F.07"],
+      "standardDocuments": [
+        "APPLICATION_FORM_F07",
+        "OWNER_GOV_ID_3_SIGNATURES",
+        "PROOF_OF_OWNERSHIP_OR_REF",
+        "UPDATED_RPT_PAYMENT"
+      ],
+      "workflowStages": [
+        "SUBMITTED",
+        "UNDER_EVALUATION",
+        "RECORD_AND_RPT_VERIFIED",
+        "ORDER_OF_PAYMENT_ISSUED",
+        "PAYMENT_VERIFIED",
+        "CLAIM_STUB_ISSUED",
+        "DOCUMENT_PREPARED",
+        "APPROVED_BY_DIVISION",
+        "SUPPLEMENTAL_PAYMENT_PENDING",
+        "READY_FOR_RELEASE",
+        "RELEASED"
+      ]
+    },
+    {
+      "code": "2.6",
+      "name": "Print-Out of Real Property Assessment Records",
+      "requestType": "CERTIFICATION",
+      "classification": ["SIMPLE"],
+      "slice": 2,
+      "leadDivision": "EDP",
+      "involvedDivisions": ["OCA", "EDP"],
+      "submissionChannels": ["ON_PREMISE_COUNTER"],
+      "sla": {
+        "statutoryDays": [1],
+        "onlineMinutes": null,
+        "onPremiseMinutes": 120
+      },
+      "requiresFieldInspection": false,
+      "requiresRptPaymentCheck": false,
+      "requiresCityAssessorPreClearance": false,
+      "fees": [
+        {
+          "code": "SECRETARY_FEE_PRINTOUT",
+          "label": "Secretary's Fee - Assessment Record Print-Out",
+          "amountPhp": 50,
+          "unit": "COPY",
+          "conditional": false
+        }
+      ],
+      "requiredForms": [],
+      "standardDocuments": ["PROOF_OF_OWNERSHIP_OR_REF"],
+      "workflowStages": [
+        "SUBMITTED",
+        "RECORD_VERIFIED",
+        "ORDER_OF_PAYMENT_ISSUED",
+        "PAYMENT_VERIFIED",
+        "RELEASED"
+      ]
+    },
+    {
+      "code": "3.0",
+      "name": "Cancellation of Assessment Documents",
+      "requestType": "CANCELLATION",
+      "classification": ["SIMPLE"],
+      "slice": 2,
+      "leadDivision": "PAD",
+      "involvedDivisions": ["OCA", "PVSD", "TMD", "EDP", "ARMD", "PAD", "ADMIN"],
+      "submissionChannels": ["ON_PREMISE_COUNTER", "ONLINE_EMAIL"],
+      "sla": {
+        "statutoryDays": [3],
+        "onlineMinutes": 960,
+        "onPremiseMinutes": 980
+      },
+      "requiresFieldInspection": true,
+      "requiresRptPaymentCheck": false,
+      "requiresCityAssessorPreClearance": true,
+      "fees": [],
+      "requiredForms": ["Form 106 (QCG.CAO.CAO.F.06)"],
+      "standardDocuments": [
+        "APPLICATION_FORM_106",
+        "OWNER_GOV_ID_3_SIGNATURES",
+        "PROOF_OF_OWNERSHIP_OR_REF",
+        "LETTER_REQUEST_REASON_FOR_CANCELLATION"
+      ],
+      "workflowStages": [
+        "SUBMITTED",
+        "UNDER_EVALUATION",
+        "ENDORSED_TO_CITY_ASSESSOR",
+        "ASSIGNED_TO_APPRAISER",
+        "INSPECTION_AND_ARF_PREPARED",
+        "ARF_APPROVED_BY_PAD",
+        "STATION_2_NOC_ENCODED",
+        "STATION_3_ARF_VERIFIED",
+        "STATION_5_PRE_APPROVED",
+        "STATION_6_NOC_APPROVED",
+        "READY_FOR_RELEASE",
+        "RELEASED"
+      ]
+    },
+    {
+      "code": "4.0",
+      "name": "Annotation / Cancellation / Lifting of Encumbrances",
+      "requestType": "ANNOTATION",
+      "classification": ["SIMPLE", "COMPLEX"],
+      "slice": 3,
+      "leadDivision": "ADMIN",
+      "involvedDivisions": ["OCA", "ADMIN", "ARMD", "EDP"],
+      "submissionChannels": ["ON_PREMISE_COUNTER", "ONLINE_EMAIL"],
+      "sla": {
+        "statutoryDays": [3],
+        "onlineMinutes": 575,
+        "onPremiseMinutes": 580
+      },
+      "requiresFieldInspection": false,
+      "requiresRptPaymentCheck": false,
+      "requiresCityAssessorPreClearance": true,
+      "fees": [
+        {
+          "code": "SECRETARY_FEE_ANNOTATION",
+          "label": "Secretary's Fee - Annotation / Lifting",
+          "amountPhp": 100,
+          "unit": "COPY",
+          "conditional": true
+        }
+      ],
+      "requiredForms": [],
+      "standardDocuments": [
+        "LETTER_REQUEST_TO_CITY_ASSESSOR",
+        "OWNER_GOV_ID_3_SIGNATURES",
+        "ANNOTATED_TCT_OR_CCT_OR_NOTICE_OF_LEVY"
+      ],
+      "workflowStages": [
+        "SUBMITTED",
+        "LOGGED_IN_DTS",
+        "ROUTED_BY_CITY_ASSESSOR",
+        "ARMD_VERIFIED",
+        "EDP_ANNOTATION_ENCODED",
+        "LETTER_REPLY_PREPARED",
+        "APPROVED_BY_CITY_ASSESSOR",
+        "READY_FOR_RELEASE",
+        "RELEASED"
+      ]
+    },
+    {
+      "code": "5.0",
+      "name": "Routing of Communication / Correspondence (Special Cases >=5,000 sqm, Disputes, Bulk)",
+      "requestType": "CORRESPONDENCE",
+      "classification": ["SIMPLE", "COMPLEX"],
+      "slice": 3,
+      "leadDivision": "ADMIN",
+      "involvedDivisions": ["OCA", "ADMIN", "PVSD", "TMD", "PAD", "EDP", "ARMD"],
+      "submissionChannels": ["ON_PREMISE_COUNTER", "ONLINE_EMAIL"],
+      "sla": {
+        "statutoryDays": [3],
+        "onlineMinutes": 895,
+        "onPremiseMinutes": 900
+      },
+      "requiresFieldInspection": false,
+      "requiresRptPaymentCheck": false,
+      "requiresCityAssessorPreClearance": true,
+      "fees": [
+        {
+          "code": "SECRETARY_FEE_CORRESPONDENCE",
+          "label": "Secretary's Fee (if copies requested)",
+          "amountPhp": 100,
+          "unit": "COPY",
+          "conditional": true
+        }
+      ],
+      "requiredForms": [],
+      "standardDocuments": [
+        "LETTER_REQUEST_TO_CITY_ASSESSOR",
+        "OWNER_GOV_ID_3_SIGNATURES"
+      ],
+      "workflowStages": [
+        "SUBMITTED",
+        "LOGGED_IN_DTS",
+        "ROUTED_BY_CITY_ASSESSOR",
+        "DIVISION_PROCESSED",
+        "LETTER_REPLY_PREPARED",
+        "PRE_APPROVED_COUNTERSIGNED",
+        "APPROVED_BY_CITY_ASSESSOR",
+        "SCANNED_AND_READY",
+        "RELEASED"
+      ]
+    }
+  ]
+}
