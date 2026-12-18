@@ -10,6 +10,6 @@ import { RbacMatrixService } from './rbac/rbac-matrix.service.js';
   imports: [PrismaModule],
   controllers: [AuthController],
   providers: [AuthService, JwtAuthGuard, RbacMatrixService, PermissionsGuard],
-  exports: [JwtAuthGuard, RbacMatrixService, PermissionsGuard],
+  exports: [AuthService, JwtAuthGuard, RbacMatrixService, PermissionsGuard],
 })
 export class IdentityModule {}
