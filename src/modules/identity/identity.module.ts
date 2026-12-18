@@ -3,11 +3,13 @@ import { PrismaModule } from '../../prisma/prisma.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
+import { PermissionsGuard } from './rbac/permissions.guard.js';
+import { RbacMatrixService } from './rbac/rbac-matrix.service.js';
 
 @Module({
   imports: [PrismaModule],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard],
-  exports: [JwtAuthGuard],
+  providers: [AuthService, JwtAuthGuard, RbacMatrixService, PermissionsGuard],
+  exports: [JwtAuthGuard, RbacMatrixService, PermissionsGuard],
 })
 export class IdentityModule {}
