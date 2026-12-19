@@ -40,9 +40,15 @@ existing branch first; this is branch selection, not repair.
 ```bash
 git status --porcelain
 git fetch origin '+refs/heads/*:refs/remotes/origin/*'
-git switch -c feat/slice1-task4-service-1-1 --track origin/feat/slice1-task4-service-1-1 2>/dev/null || git switch feat/slice1-task4-service-1-1
+git switch feat/slice1-task4-service-1-1 2>/dev/null || git switch -c feat/slice1-task4-service-1-1 origin/feat/slice1-task4-service-1-1
 git merge --ff-only origin/feat/slice1-task4-service-1-1
 ```
+
+Run those commands as written. They were verified from a fresh single-branch
+clone on `main` and end on the branch with `git rev-list --count
+HEAD..origin/main` = `0`. Do not substitute `git switch -c --track`: the ad-hoc
+fetch above does not register tracking branches, so `--track` fails with
+"starting point is not a branch".
 
 Rules for this step:
 
