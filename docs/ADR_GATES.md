@@ -80,6 +80,8 @@ All items MUST be checked before Astra spawns any application build sub-agent:
 - [ ] Slice 1 contract brief written: exact endpoint(s), request/response DTOs, allowed state transitions, auth policy, and single end-to-end acceptance test scenario.
 
 ### Gate B: Slice 1 (First Vertical Slice) -> Slice N (Feature Expansion)
+Read the [Slice 1 decision register](SLICE1_DECISION_REGISTER.md) before implementing or verifying Slice 1. It records approved interim behavior, known gaps, open policy questions, and the evidence needed to close them.
+
 All items MUST pass before authorizing parallel multi-module sub-agent execution:
 - [ ] Slice 1 vertical flow works end-to-end (DB -> API -> server-side auth -> DTO response -> minimal client/UI path) with zero mocked-away DB/auth layers.
 - [ ] Independent Verifier sub-agent passed the Slice 1 diff with zero open `ORCHESTRATOR_CORE.md` or `PLAYBOOKS.md` violations.
