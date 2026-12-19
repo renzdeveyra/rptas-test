@@ -36,7 +36,7 @@
 ### Law 5: Independent Verification (Linus's Law)
 - **Default Lean:** Zero self-approval for non-trivial changes.
 - **Rule:** The sub-agent that authored a diff MUST NOT be the sole agent that approves it. Route every non-trivial diff (greater than 30 lines, any schema/auth/API change, or any state mutation) to a fresh Verifier sub-agent loaded only with the task spec, relevant `PLAYBOOKS.md` card, and the raw diff—never the Writer's reasoning trace.
-- **Override Trigger:** Pure formatting, comment-only, or documentation-only edits under 30 lines with zero executable code changes.
+- **Override Trigger:** Pure formatting, comment-only, or documentation-only edits under 30 lines with zero executable code changes — established mechanically from `git diff --stat` and `git diff --name-only` (documentation/config paths only, no `src/**`, `test/**`, or `prisma/**`), never from judgment.
 - **Orchestrator Gate:** Require explicit Verifier pass status covering: (a) acceptance criteria, (b) edge cases and failure paths, (c) automated test execution logs, and (d) zero policy violations.
 
 ---
@@ -69,7 +69,7 @@ Astra MUST terminate and reset a sub-agent's context—spawning a clean instance
 1. **Two-Strike Failure:** The sub-agent fails to fix the same test, type error, or build failure after 2 consecutive attempts.
 2. **Patch Stacking:** A fix introduces a new regression in previously passing tests or requires adding workaround flags/special cases to hide a structural mistake.
 3. **Contract Drift:** The sub-agent misreads `schema.prisma`, invents fields/methods, or contradicts an active `PLAYBOOKS.md` rule twice in one session.
-4. **Context Bloat:** The conversation exceeds 15 tool-call turns or accumulates stale error logs from abandoned approaches.
+4. **Context Bloat:** The conversation exceeds 15 tool-call turns (Writer) or 8 tool-call turns (Verifier), or accumulates stale error logs from abandoned approaches.
 
 **Clean-Slate Handoff Spec:** When resetting, Astra discards the failed session's reasoning trace and passes ONLY: (a) the original task spec, (b) the exact failing test output or root-cause diagnosis in under 10 lines, (c) the relevant `PLAYBOOKS.md` card, and (d) the git diff of what *not* to repeat.
 
@@ -84,6 +84,10 @@ Astra enforces these mechanical checks before invoking the Verifier sub-agent:
 | **Type & Lint Integrity** | 0 new `@ts-ignore`, `@ts-expect-error` (unjustified), `as any`, `eslint-disable`, or `.skip`/`.only` tests | Automatic reject before Verifier runs |
 | **Error Handling Integrity** | 0 empty `catch {}` blocks or swallowed promises returning fake defaults | Automatic reject |
 | **Contract Mutability** | `schema.prisma` and frozen DTOs are read-only during feature implementation tasks | Hard stop; escalate per `docs/ADR_GATES.md` |
+| **Verifier Dispatch** | Non-exempt diffs route to `subagent_type: independent-verifier` (model pinned by `.agents/agents/independent-verifier.md`, 8-tool-call cap) | Terminate and re-dispatch by name; never let a Verifier inherit the orchestrator's model |
+
+### Sub-Agent Model Routing
+Sub-agents are selected by `subagent_type`, so their model comes from the project agent file (`.agents/agents/*.md`), not from the orchestrator's LLM. `independent-verifier` and `feature-writer` are pinned to the `Default` profile. The orchestrator's own model is reserved for decomposition, gate decisions, ADR drafting, and escalations. A sub-agent running on the orchestrator's model is a dispatch defect: terminate it and re-dispatch by name. If the named type is unavailable, halt and report the defect instead of spawning an inheriting sub-agent.
 
 ---
 
