@@ -23,6 +23,16 @@ Decisions for the prototype and the interim workflow. They do not settle permane
 | Runtime RPT verification | Unchanged. The endpoint still advances on a caller-supplied boolean plus a free-text reference. ADR-008 does not describe current behavior. |
 | Schema, migrations, dependencies, roles, Service `1.1` | Unchanged by this pass. `certification_number` uniqueness and the `2.1` role split remain open below. |
 
+## Slice 1 Task 4 rules approved 2026-12-19
+
+These three rules exist so the next agent does not move the gate back to `evaluate` or mistake approval for posting.
+
+| Rule | Decision | Why it is written down |
+|---|---|---|
+| **Documentary screening vs. processing** | `UNDER_EVALUATION` is screening, not substantive processing and not a processing clock. `evaluate` stays open to incomplete cases so staff can inspect and return them. The completeness gate is at the exit from screening, before `verify-rpt`: `verify-rpt` requires a recorded complete screening decision that postdates the most recent return. `complete-evaluation` does not re-run the checklist. | Gating entry to `evaluate` would strand the cases staff need to return; re-running the checklist at `complete-evaluation` would create two sources of truth. |
+| **Checklist, recorded by a reviewer** | Baseline is `docs/qc-services.json:41–50` — the required form plus the seven `standardDocuments` — plus representative authority when the capacity requires it. An authorized staff member reviews each applicable item and records the outcome against the case in a `DOCUMENTS_SCREENED` audit entry; no automated verification and no new table. A condo's non-condo photo is `NOT_APPLICABLE` with a reason, because the schema has no unit type. `UPDATED_RPT_PAYMENT` satisfies its item only and never substitutes for RPT verification. A clean filing advances with `documentsCompletedAt` null. | A blanket attestation lets a case advance with no evidence, and a paid RPT is not evidence of documentary completeness. |
+| **TD visibility** | A TD is current only when `ACTIVE`. The `APPROVED` row between Station 6A and 6B is visible only inside the authorized case workflow. The `ACTIVE` predicate lives in one shared read path, not in each endpoint; ordinary lists, id and `tdNumber` lookups and source-TD selection exclude `DRAFT` and `APPROVED`; an authorized history query may include `SUPERSEDED`, and case workers may see `DRAFT`/`APPROVED` for the case they handle. | Approval is not posting. Without one shared predicate, a future endpoint will list an unposted replacement as the current TD. |
+
 ## Open items
 
 | Topic and status | Approved interim behavior | Open question and evidence needed |
