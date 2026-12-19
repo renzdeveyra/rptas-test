@@ -171,6 +171,9 @@ export interface IntakeRequestInput {
   ownerId: string;
   submittedAt: Date;
   specialRoutingReasons: readonly string[];
+  authority?: Omit<CreateDocumentUploadDto, 'fileSizeBytes'> & {
+    uploadedById: string;
+  };
   citizenProfileId: string | null;
 }
 
@@ -476,6 +479,9 @@ export class RequestsService {
           ? input.specialRoutingReasons.join(',')
           : null,
         submittedAt: input.submittedAt,
+        ...(input.authority && {
+          documentUploads: { create: input.authority },
+        }),
       },
       select: {
         id: true,

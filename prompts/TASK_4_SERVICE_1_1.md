@@ -21,6 +21,7 @@ Out of scope, do not touch: Gate B findings `H-07` (error envelope, request-corr
 - Governance cap applies to every patch: **≤ 10 files and ≤ 400 net lines** (`AGENTS.md` rule 6, `ORCHESTRATOR_CORE.md`). The earlier one-session override (14 files / 3,500 lines) is withdrawn. Halt and decompose rather than exceed it.
 - Deliver as **seven serial patches**, each independently verified before the next begins. Do not write a later patch's code in an earlier one.
   1. module skeleton, intake, transferee and authority handling, special-routing hold, and shared test fixtures.
+     - **Patch 1 write-scope exception (owner approved):** `src/modules/requests/requests.service.ts` only for optional authority-upload metadata on `createIntakeRequest`. Bind the upload to the new request in the caller’s transaction and attribute it to the authenticated filer or assisting staff member. Preserve Service `2.1` behavior without metadata. No broader Requests refactor, permission change, or schema change.
   2. the 60-day late-filing clock helper and the derived lateness used by every gate.
   3. evaluate, return-for-compliance, resubmit, discard, and the compliance audit trail.
   4. verify-rpt (the D8 port), complete-evaluation, and the D2/D3 payments edits with their tests.
