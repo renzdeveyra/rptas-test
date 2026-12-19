@@ -27,10 +27,11 @@ export class TaxDeclarationsService {
     if (!assist && !grants.has('request:create_own'))
       throw new nest.ForbiddenException();
     const { authority, capacity, channel, propertyId, sourceTdId } = dto;
-    const { transferee, rdReleasedAt, rdReleaseReference } = dto;
+    const subject = { propertyId, sourceTdId, capacity, channel };
+    const { transferee: newOwner, rdReleasedAt, rdReleaseReference } = dto;
     if (capacity !== 'SELF' && !authority)
       throw new nest.BadRequestException('Filing authority required');
-    const { companyName, firstName, lastName } = transferee;
+    const { companyName, firstName, lastName } = newOwner;
     if (!companyName && !(firstName && lastName))
       throw new nest.BadRequestException('Transferee name required');
     if (Boolean(rdReleasedAt) !== Boolean(rdReleaseReference?.trim()))
@@ -38,28 +39,25 @@ export class TaxDeclarationsService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
+        const property = { select: { lotAreaSqm: true, propertyType: true } };
         const source = await tx.taxDeclaration.findFirst({
           where: { id: sourceTdId, propertyId, ...currentTaxDeclarationWhere },
-          select: { declaredArea: true, declaredOwnerId: true },
+          select: { declaredArea: true, declaredOwnerId: true, property },
         });
         if (!source) throw new nest.NotFoundException('No matching current TD');
-        // Property.lotAreaSqm can be null; use the required source TD area.
+        const { lotAreaSqm, propertyType } = source.property;
+        const landArea = propertyType === 'LAND' ? source.declaredArea : null;
         const reasons = specialRoutingReasons({
           ...dto.specialRouting,
-          lotAreaSqm: source.declaredArea,
+          lotAreaSqm: lotAreaSqm ?? landArea,
         });
-        const owner = await tx.propertyOwner.create({
-          data: transferee,
-          select: { id: true },
-        });
+        const select = { id: true } as const;
+        const owner = await tx.propertyOwner.create({ data: newOwner, select });
         const { id, trackingNumber, status } =
           await this.requests.createIntakeRequest(tx, {
             serviceCode: 'TRANSFER',
             requestor: dto.requestor,
-            capacity,
-            channel,
-            propertyId,
-            sourceTdId,
+            ...subject,
             ownerId: owner.id,
             submittedAt: this.clock(),
             specialRoutingReasons: reasons,
@@ -85,7 +83,7 @@ export class TaxDeclarationsService {
             rdReleasedAt: rdReleasedAt ? new Date(rdReleasedAt) : null,
             rdReleaseReference: rdReleaseReference?.trim() ?? null,
           },
-          select: { id: true },
+          select,
         });
         await this.requests.logEvent(tx, {
           requestId: id,
@@ -96,10 +94,7 @@ export class TaxDeclarationsService {
           formDataSnapshot: {
             roleCode,
             division,
-            capacity,
-            channel,
-            propertyId,
-            sourceTdId,
+            ...subject,
             transferorId: source.declaredOwnerId,
             transfereeId: owner.id,
             authorityDocumentType: authority?.documentType ?? null,

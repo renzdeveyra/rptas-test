@@ -15,19 +15,18 @@ export const filing = {
   deedDate: '2026-10-10',
 } as const;
 
-export function fixture(declaredArea = '200', status = 'ACTIVE') {
-  const source = { declaredArea, declaredOwnerId: 'old', faasRecordId: null };
+export function fixture(status = 'ACTIVE') {
+  const property = { lotAreaSqm: null as string | null, propertyType: 'LAND' };
+  const source = { declaredArea: '200', property };
+  const { sourceTdId: id, propertyId } = filing;
   const create = () =>
     vi.fn(({ data }: { data: object }) => ({ id: randomUUID(), ...data }));
   const tx = {
     taxDeclaration: {
       findFirst: ({ where }: { where: object }) => {
-        expect(where).toEqual({
-          id: filing.sourceTdId,
-          propertyId: filing.propertyId,
-          status: 'ACTIVE',
-        });
-        return status === 'ACTIVE' ? source : null;
+        expect(where).toEqual({ id, propertyId, status: 'ACTIVE' });
+        const legacy = { declaredOwnerId: 'old', faasRecordId: null };
+        return status === 'ACTIVE' ? { ...source, ...legacy } : null;
       },
     },
     property: { update: vi.fn<() => void>(), updateMany: vi.fn<() => void>() },
@@ -39,5 +38,5 @@ export function fixture(declaredArea = '200', status = 'ACTIVE') {
     transactionLog: { create: create() },
   };
   const $transaction = (run: (client: typeof tx) => unknown) => run(tx);
-  return { ...tx, $transaction };
+  return { ...tx, source, $transaction };
 }

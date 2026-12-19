@@ -15,7 +15,7 @@ const actor = {
   division: null,
   personnelId: null,
 } as const;
-async function service(db: ReturnType<typeof fixture>) {
+async function file(db = fixture(), changes = {}) {
   const load = [() => ({ JWT_EXPIRES_IN: 900 })];
   const options = { isGlobal: true, ignoreEnvFile: true, load };
   const imports = [ConfigModule.forRoot(options), TaxDeclarationsModule];
@@ -23,43 +23,49 @@ async function service(db: ReturnType<typeof fixture>) {
     .overrideProvider(PrismaService)
     .useValue(db)
     .compile();
-  return module.get(TaxDeclarationsService);
+  const td = module.get(TaxDeclarationsService);
+  return td.fileTransfer(actor, { ...filing, ...changes });
 }
 
 const flags = ['legalDispute', 'courtOrder', 'overlappingClaim', 'bulkRequest'];
-it.each(['landArea', ...flags])('holds %s', async (flag) => {
-  const db = fixture(flag === 'landArea' ? '5000' : '4999.99');
-  const specialRouting = flag === 'landArea' ? {} : { [flag]: true };
-  const input = { ...filing, specialRouting };
-  const td = await service(db);
-  const result = await td.fileTransfer(actor, input);
+it.each(flags)('holds %s', async (flag) => {
+  const result = await file(fixture(), { specialRouting: { [flag]: true } });
   expect(result.status).toBe('HELD_FOR_SPECIAL_ROUTING');
   expect(result.specialRoutingReasons).toHaveLength(1);
 });
 
-it.each(['DRAFT', 'APPROVED', 'SUPERSEDED'])(
-  'excludes %s before creating owners',
-  async (status) => {
-    const db = fixture('200', status);
-    const file = (await service(db)).fileTransfer(actor, filing);
-    await expect(file).rejects.toMatchObject({ status: 404 });
-    expect(db.propertyOwner.create).not.toHaveBeenCalled();
-  },
-);
+const areas = [
+  ['LAND', '5000', '4999', true],
+  ['LAND', '4999.99', '5000', false],
+  ['LAND', null, '5000', true],
+  ['BUILDING', null, '5000', false],
+] as const;
+it.each(areas)('%s lot %s TD %s', async (kind, lot, area, held) => {
+  const db = fixture();
+  db.source.property = { propertyType: kind, lotAreaSqm: lot };
+  db.source.declaredArea = area;
+  const result = await file(db);
+  const status = held ? 'HELD_FOR_SPECIAL_ROUTING' : 'SUBMITTED';
+  const specialRoutingReasons = held ? ['LAND_AREA_GTE_5000_SQM'] : [];
+  expect(result).toMatchObject({ status, specialRoutingReasons });
+});
+
+const inactive = ['DRAFT', 'APPROVED', 'SUPERSEDED'];
+it.each(inactive)('excludes %s', async (status) => {
+  const db = fixture(status);
+  await expect(file(db)).rejects.toMatchObject({ status: 404 });
+  expect(db.propertyOwner.create).not.toHaveBeenCalled();
+});
 
 it('links the filing profile and audits the transfer without the TIN', async () => {
   const db = fixture();
   const dates = { rdReleasedAt: '2026-11-11', rdReleaseReference: 'EPEB' };
-  const td = await service(db);
-  const { id } = await td.fileTransfer(actor, { ...filing, ...dates });
-  expect(db.requestor.create.mock.calls[0][0].data).toMatchObject({
-    citizenProfileId: 'c',
-  });
-  expect(db.taxDeclarationRequest.create.mock.calls[0][0].data).toMatchObject({
-    id,
-    rdReleasedAt: new Date(dates.rdReleasedAt),
-    rdReleaseReference: 'EPEB',
-  });
+  const { id } = await file(db, dates);
+  const filer = db.requestor.create.mock.calls[0][0].data;
+  expect(filer).toMatchObject({ citizenProfileId: 'c' });
+  const subtype = db.taxDeclarationRequest.create.mock.calls[0][0].data;
+  const rdReleasedAt = new Date(dates.rdReleasedAt);
+  expect(subtype).toMatchObject({ ...dates, id, rdReleasedAt });
   const log = db.transactionLog.create.mock.calls[0][0].data;
   const event = { requestId: id, actorId: 'u', toStatus: 'SUBMITTED' };
   expect(log).toMatchObject(event);
