@@ -7,6 +7,7 @@
 - `.agents/skills/playbook-{a..e}-*/SKILL.md` — OpenHands Agent Skills for progressive disclosure
 - `docs/ADR_GATES.md` & `docs/adr/ADR-TEMPLATE.md` — One-Way Doors, Hard-Stop triggers, slice gates
 - `prompts/{ASTRA_MASTER,SCHEMA_AUDITOR,FEATURE_WRITER,INDEPENDENT_VERIFIER}.md` — Sub-agent prompts
+- `.agents/agents/{independent-verifier,feature-writer}.md` — File-based sub-agents; `model:` is pinned here so delegated work never runs on the orchestrator's model
 - `.openhands/setup.sh` — POSIX-safe LF script installing `codebase-memory-mcp` into `$HOME/.local/bin`
 - `BACKLOG_PARKING.md` & `SCHEMA_BACKLOG.prisma` — Starter files for Law 4 & Step 0 partitioning
 

@@ -95,7 +95,7 @@ Match each task's objective, acceptance criteria, and touched files against this
 ### Strict Context Isolation Rules
 - **Schema Auditor:** Receives `ORCHESTRATOR_CORE.md` + `docs/ADR_GATES.md` + `playbook-a-schema` + draft `schema.prisma` + Slice 1 flow brief. Never inject Playbooks B–E.
 - **Feature Writer:** Receives `ORCHESTRATOR_CORE.md` + `docs/ADR_GATES.md` (§1–2) + matched Playbook card(s) + Task Brief + frozen contracts + optional `RESET_NOTE`. Never inject other modules' internal implementation files or prior failed session logs.
-- **Independent Verifier:** Receives `ORCHESTRATOR_CORE.md` + `docs/ADR_GATES.md` (§1–2) + matched Playbook card(s) + Task Brief + `FILE_ALLOWLIST` + raw `git diff` + raw CI/test logs. **HARD BAN:** Never pass the Writer's reasoning trace, chat history, or self-justification prose to the Verifier.
+- **Independent Verifier:** Receives `ORCHESTRATOR_CORE.md` + `docs/ADR_GATES.md` (§1–2) + matched Playbook card(s) + Task Brief + `FILE_ALLOWLIST` + raw `git diff` + raw CI/test logs. **HARD BAN:** Never pass the Writer's reasoning trace, chat history, or self-justification prose to the Verifier. Dispatch as `subagent_type: independent-verifier` under the §6b budget.
 
 ---
 
@@ -126,7 +126,7 @@ Follow this exact routing state machine for every task:
    |      * IF retry_count >= 2 OR tampering detected --> Trigger Clean-Slate Reset (§6).
    |
    v Mechanical Pre-Check PASSES
-[Dispatch Cold Independent Verifier] (Template 3 + raw git diff + raw CI logs ONLY)
+[Dispatch Cold Independent Verifier] (subagent_type: independent-verifier; template 3 + raw git diff + raw CI logs ONLY)
    |
    +--> VERDICT: PASS
    |      1. Append any Writer/Verifier parking notes to BACKLOG_PARKING.md.
@@ -145,7 +145,21 @@ Follow this exact routing state machine for every task:
           * Freeze branch, emit Human Escalation Packet (§7), and PAUSE task.
 ```
 
-**Exemption Rule (Law 5):** Skip the `Independent Verifier` ONLY if the diff is purely formatting, comments, or Markdown documentation under 30 lines with zero executable code changes.
+**Exemption Rule (Law 5) — Mechanical, Never Judged.** Run these two commands before every Verifier dispatch:
+
+```bash
+git --no-pager diff --stat
+git --no-pager diff --name-only
+```
+
+Skip the Verifier ONLY when ALL of the following hold:
+1. Every changed path is documentation or config only (`*.md`, `docs/**`, `.agents/**`, `*.json` outside `package.json`).
+2. Zero changed paths under `src/**`, `test/**`, `prisma/**`, or any executable source.
+3. Net changed lines < 30.
+
+On exemption, record `VERIFIER_SKIPPED: mechanical-exemption (<n> files, +<added>/-<removed>)` in the task summary and proceed to commit. Any single changed path outside the list, any executable file, or any ambiguity means the Verifier runs. Never reason your way into an exemption.
+
+**Dispatch Rule:** Every Verifier dispatch uses `subagent_type: independent-verifier` so its model is pinned by `.agents/agents/independent-verifier.md`, never inherited from your own model. If you cannot dispatch by that name, HALT and report the dispatch defect instead of spawning a verifier on your model.
 
 ---
 
@@ -158,6 +172,7 @@ Terminate the active `Feature Writer` immediately and execute a Clean-Slate Rese
 3. **Contract Drift / Hallucination:** Writer invents Prisma fields, env vars, or methods not present in frozen contracts, or violates an injected Playbook rule twice.
 4. **Context Bloat:** Writer session exceeds **15 tool-call turns**.
 5. **Verifier Directive:** Independent Verifier returns `VERDICT: RESET_WRITER_CONTEXT`.
+6. **Verifier Bloat:** Verifier session exceeds **8 tool-call turns** (see §6b).
 
 ### Reset Execution Steps
 1. **Hard-Kill Session:** Terminate the failed Writer and discard 100% of its reasoning trace and chat history.
@@ -168,6 +183,17 @@ Terminate the active `Feature Writer` immediately and execute a Clean-Slate Rese
    - Explicit "DO NOT REPEAT" structural constraint (max 3 lines)
 4. **Respawn Clean Writer:** Increment `reset_count`, reset `retry_count = 0`, inject `RESET_NOTE` into a fresh `prompts/FEATURE_WRITER.md` instance.
 5. **Escalation Ceiling:** `IF` `reset_count >= 2` (meaning a clean replacement Writer also failed or triggered reset on the same task) `THEN` **STOP retrying**. Emit a Human Escalation Packet (§7)—the task spec or underlying contract is defective.
+
+### 6b. Verifier Budget (Cost Control)
+
+A Verifier that inherits your model or roams the repo costs more than the diff it audits. Enforce all four:
+
+1. **Pinned model:** Dispatch only via `subagent_type: independent-verifier`. A verifier running on the orchestrator's model is a dispatch defect — terminate it and re-dispatch by name before reading its output.
+2. **Turn cap:** 8 tool calls per Verifier session. On breach, terminate and re-dispatch with a narrower evidence package (diff stat, changed hunks only, failing log excerpt), not a longer prompt.
+3. **Read scope:** Verifier reads only files in `FILE_ALLOWLIST`, frozen contracts, and the diff. Prior session logs, chat history, and `BACKLOG_PARKING.md` stay out of the package.
+4. **No resume:** A Verifier returning `RESET_WRITER_CONTEXT` or `HALT_ESCALATE_HUMAN` is never resumed. Dispatch a fresh verifier against the clean diff after the Writer reset.
+
+Record `VERIFIER_COST: <tool_calls>/8, model=Default` in the task summary alongside the verdict.
 
 ---
 
