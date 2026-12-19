@@ -141,8 +141,10 @@ function applyRequestUpdate(
     row.deficiencyRemarks = data.deficiencyRemarks;
   if (data.complianceNotifiedAt instanceof Date)
     row.complianceNotifiedAt = data.complianceNotifiedAt;
+  else if (data.complianceNotifiedAt === null) row.complianceNotifiedAt = null;
   if (data.complianceDueAt instanceof Date)
     row.complianceDueAt = data.complianceDueAt;
+  else if (data.complianceDueAt === null) row.complianceDueAt = null;
   if (typeof data.rptPaymentVerified === 'boolean')
     row.rptPaymentVerified = data.rptPaymentVerified;
   if (data.rptVerifiedAt instanceof Date)
@@ -689,6 +691,55 @@ describe('Service 2.1 certified true copy of tax declaration', () => {
         expect(res.body).toMatchObject({
           id: returnedId,
           status: 'UNDER_EVALUATION',
+        });
+      });
+  });
+
+  it('clears legacy notice dates on a repeat return and reads them back as unset', async () => {
+    const assistant = await login('assistant@qc.example');
+    const clerk3 = await login('clerk3@qc.example');
+
+    const filed = await post(
+      '/certifications/ctc-td',
+      assistant,
+      intakeBody(smallPropertyId, smallTdId),
+    ).expect(201);
+    const requestId = (filed.body as { id: string }).id;
+
+    await post(`/certifications/${requestId}/evaluate`, clerk3).expect(200);
+
+    // A case carrying dates the earlier code wrote, before any notice was served.
+    const row = db.requests.find((entry) => entry.id === requestId);
+    if (!row) throw new Error('request row missing');
+    row.complianceNotifiedAt = new Date('2026-01-05T08:00:00.000Z');
+    row.complianceDueAt = new Date('2026-01-26T08:00:00.000Z');
+
+    await post(`/certifications/${requestId}/return-for-compliance`, clerk3, {
+      deficiencyRemarks: 'Missing owner government ID',
+      notificationChannel: 'EMAIL',
+      deliveryReference: 'SMTP-QUEUE-8891',
+    })
+      .expect(200)
+      .expect((res) => {
+        expect(res.body).toMatchObject({
+          id: requestId,
+          status: 'RETURNED_FOR_COMPLIANCE',
+          complianceNotifiedAt: null,
+          complianceDueAt: null,
+          deliveryVerified: false,
+        });
+      });
+
+    await api
+      .get(`/requests/${requestId}`)
+      .set('Sec-Fetch-Site', 'same-origin')
+      .auth(clerk3, { type: 'bearer' })
+      .expect(200)
+      .expect((res) => {
+        expect(res.body).toMatchObject({
+          status: 'RETURNED_FOR_COMPLIANCE',
+          complianceNotifiedAt: null,
+          complianceDueAt: null,
         });
       });
   });

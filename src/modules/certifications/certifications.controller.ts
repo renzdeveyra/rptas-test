@@ -14,7 +14,6 @@ import { PermissionsGuard } from '../identity/rbac/permissions.guard.js';
 import { RequirePermissions } from '../identity/rbac/require-permissions.decorator.js';
 import {
   CreateCtcTdDto,
-  DiscardDto,
   PreApproveCertificationDto,
   PrintCertificationDto,
   ReadyForReleaseDto,
@@ -78,9 +77,8 @@ export class CertificationsController {
   discard(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() body: DiscardDto,
   ) {
-    return this.certifications.discard(principal, id, body);
+    return this.certifications.discard(principal, id);
   }
 
   @Post(':id/verify-record-and-rpt')
