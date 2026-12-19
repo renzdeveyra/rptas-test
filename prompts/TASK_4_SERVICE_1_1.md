@@ -10,7 +10,7 @@ You are executing Task 4 under `ORCHESTRATOR_CORE.md`, `docs/ADR_GATES.md`, `pro
 
 ## 1. Mission and scope
 
-Implement the Service `1.1` backend vertical in `src/modules/tax-declarations/`, wired into `src/app.module.ts`, with Vitest unit and e2e tests, in one session.
+Implement the Service `1.1` backend vertical in `src/modules/tax-declarations/`, wired into `src/app.module.ts`, with Vitest unit and e2e tests — delivered as the serial patches defined in §2, not as one change.
 
 In scope: intake, evaluation, compliance loop, RPT gate, late-filing penalty gate, Stations 1–6 (with the split authority on Station 6), atomic transfer posting, ARMD release and the 5-day mail handoff.
 
@@ -18,10 +18,19 @@ Out of scope, do not touch: Gate B findings `H-07` (error envelope, request-corr
 
 ## 2. Budget, delivery, and verification
 
-- Diff budget override: **≤ 14 files, ≤ 3,500 net lines** (production + tests). Do not split the work and do not cut test coverage to fit a smaller cap.
+- Governance cap applies to every patch: **≤ 10 files and ≤ 400 net lines** (`AGENTS.md` rule 6, `ORCHESTRATOR_CORE.md`). The earlier one-session override (14 files / 3,500 lines) is withdrawn. Halt and decompose rather than exceed it.
+- Deliver as **seven serial patches**, each independently verified before the next begins. Do not write a later patch's code in an earlier one.
+  1. module skeleton, intake, transferee and authority handling, special-routing hold, and shared test fixtures.
+  2. the 60-day late-filing clock helper and the derived lateness used by every gate.
+  3. evaluate, return-for-compliance, resubmit, discard, and the compliance audit trail.
+  4. verify-rpt (the D8 port), complete-evaluation, and the D2/D3 payments edits with their tests.
+  5. Stations 1–5, the `FaasRecord`, and the `DRAFT` TD with its outputs.
+  6. the Station 6 split and atomic posting.
+  7. ready-for-release, release, forward-for-mailing, and the register update.
+- Each patch ends with its own `npm test`, `npm run test:e2e`, lint, typecheck and `git diff --check`, plus a cold Verifier pass. Do not start patch *n+1* until patch *n* is verified.
 - Work on branch `feat/slice1-task4-service-1-1`. **Do not run `git push`.** Do not commit to `main`.
 - Do not mark Gate B passed.
-- Your session ends with the report in §11. A separate cold Verifier session will then review the raw diff against `AGENTS.md` rule 5; you do not self-approve.
+- Each patch ends with the report in §11 and a separate cold Verifier session reviewing that patch's raw diff against `AGENTS.md` rule 5; you do not self-approve any patch.
 
 ## 3. Read these first, and extract the exact names
 
@@ -48,27 +57,32 @@ Do not use `codebase-memory-mcp`. Read the files.
 
 ## 5. Binding decisions — do not infer these
 
-**D1 — Ownership.** There is no transferee column. At intake, create the transferee `PropertyOwner` and set `ServiceRequest.ownerId` to it. At posting, `Property.ownerId` and `TaxDeclaration.declaredOwnerId` both come from `ServiceRequest.ownerId`. The transferor is `sourceTd.declaredOwnerId` (equivalently `property.ownerId` before posting). This makes `ownerId` mean "owner at filing" for `2.1` and "new owner" for `1.1`; that asymmetry is accepted. Do not use `sourceTd.property.ownerId` as the request owner the way `2.1` intake does.
+**D1 — Ownership mapping: OWNER DECISION REQUIRED. Do not implement until confirmed.** The schema has no transferee column, so `ServiceRequest.ownerId` must mean one of two things for `1.1`:
+  - **Option A:** intake creates the transferee `PropertyOwner` and sets `ownerId` to it; posting sets `Property.ownerId` and `TaxDeclaration.declaredOwnerId` from it; the transferor is `sourceTd.declaredOwnerId`. `ownerId` then means "owner at filing" for `2.1` and "new owner" for `1.1`.
+  - **Option B:** `ownerId` stays the transferor, matching `2.1`. The schema then has nowhere to store the transferee and this task is blocked on a schema change.
 
-**D2 — OR verifier divisions.** `OR_VERIFIER_DIVISIONS.TRANSFER` is currently `['PVSD', 'ARMD']` and must become `['PVSD']`, so an ARMD clerk cannot verify a `1.1` OR while remaining able to verify `2.1`. This is one of only two authorized edits to `payments.service.ts`; update `payments.spec.ts` in the same change.
+  This asymmetry was **not** covered by the owner's 2026-12-19 decisions, so it is not approved. Stop and get it confirmed, then record the chosen mapping in `docs/SLICE1_DECISION_REGISTER.md`. Whichever is chosen, test that `Property.ownerId` changes only inside the posting transaction and never at intake, evaluation or print.
 
-**D3 — Late-filing payment invariants live in `PaymentsService`.** `PAYMENT_FLOWS.TRANSFER` sets `orderIssuedStatus: null`, `receiptVerifiedStatus: null`, `singleOrderPerRequest: false`, and `assertRequiredFeeSettledInTx` returns `required: null` for `TRANSFER`, so today it cannot catch an underpriced or absent ₱2,000. Do not enforce any of this from the tax-declarations module (that would read `tx.payment` and breach the seam). Instead, in the same authorized payments edit:
-  - add a `TRANSFER` branch that computes the required amount from the `LATE_FILING_PENALTY` fee (quantity `1`) exactly as `ctcRequiredAmountInTx` does for `2.1`, and rejects a settlement below it with `409`;
-  - add a guard that refuses a second open order for a `1.1` request (mismatched or duplicate OP → `409`);
-  - keep `assertRequiredFeeSettledInTx`'s existing behavior of throwing when there is no verified receipt, and **never call it for a timely `1.1` filing**, which has no payment at all.
-  Both additions need tests in `payments.spec.ts`.
+**D2 — OR verifier divisions.** `OR_VERIFIER_DIVISIONS.TRANSFER` is currently `['PVSD', 'ARMD']` and must become `['PVSD']`: the `1.1` late-filing receipt is verified by PVSD `LAOO_EVALUATOR` holding `payment:verify_or`. This changes an authorization boundary, so take it through the RBAC gate in `docs/ADR_GATES.md` rather than treating it as a code tweak. Keep `CTC_TD: ['ARMD']` exactly as it is, and update `payments.spec.ts` in the same patch. Tests must show ARMD denied on a `1.1` OR and still authorized on a `2.1` OR.
+
+**D3 — Late-filing payment invariants live in `PaymentsService`, and the accepted rule is one OP per request.** `SCHEMA_AUDIT.md` §4 is the authority: issue `LATE_FILING_PENALTY` "PHP 2,000 once per request", "otherwise skip OP", compute `lineTotal = quantity × unitAmount` and the OP sum atomically with Decimal snapshots, and "guard duplicate issuance and verify all applicable OPs before advancement". None of that is enforced for `1.1` today: `PAYMENT_FLOWS.TRANSFER` sets `orderIssuedStatus: null`, `receiptVerifiedStatus: null`, `singleOrderPerRequest: false`, and `assertRequiredFeeSettledInTx` returns `required: null`. Do not enforce it from the tax-declarations module (that would read `tx.payment` and breach the seam). In the same authorized payments edit:
+  - allow **exactly one** `LATE_FILING_PENALTY` order per request, priced from the seeded fee at quantity `1`; reject a caller-supplied fee code, quantity or amount that differs (`400`/`409`), and reject a second order **even after the first is `OR_VERIFIED`** (`409`);
+  - allow an order only when the stored clock makes the request late; a timely `1.1` request gets `409` and must never reach `assertRequiredFeeSettledInTx`;
+  - add a `TRANSFER` branch to `assertRequiredFeeSettledInTx` that computes the required amount exactly as `ctcRequiredAmountInTx` does for `2.1`, rejects settlement below it, and rejects any open `ORDER_ISSUED`;
+  - advancement requires the verified receipt: no order, no receipt, or a short settlement blocks it.
+  All of it needs tests in `payments.spec.ts`, including a duplicate order after verification and an underpriced settlement.
 
 **D4 — The late path's exit from `AWAITING_PAYMENT`.** Because `orderIssuedStatus` and `receiptVerifiedStatus` are `null` for `TRANSFER`, issuing the OP and verifying the OR do not move the request. The Station 1 endpoint is what moves a late case, and it accepts two entry states (§6). Do not add a separate "advance from payment" route.
 
 **D5 — Column names and columns that do not exist.** Use `rdReleasedAt` (not `rdReleaseDate`), `scheduledReleaseAt` (not `scheduledReleaseDate`), `mailDueAt` (not `mailingEligibleAt`), and `TaxDeclaration.tdNumber` (not `newTaxDeclarationNumber`). There is no `newOwnerId`, no transfer-tax-receipt column, and no claimant/recipient/acknowledgement columns. Recipient identity, valid ID and SPA details go in the `TransactionLog` snapshot; release time goes in `DocumentOutput.releasedAt`. A transfer-tax receipt reference, if collected, is a `DocumentUpload` row with its own `documentType`.
 
-**D6 — `assessmentLevel` is derived, and the TD's required columns.** `TaxDeclaration.assessmentLevel` is `Decimal(5,4)` NOT NULL with no input column anywhere, so it is computed at posting as `assessedValue ÷ marketValue`, quantized to 4 decimal places with `Prisma.Decimal`. Station 1 must reject a FAAS where `marketValue <= 0` or `assessedValue > marketValue` (`400`). The new TD also requires `titleNumber` (from `TaxDeclarationRequest.tctNumber`), `declaredArea` (copied from `sourceTd.declaredArea`), `effectivityQuarter` (1–4, from Station 4), and `memoranda` (Station 4 input, default `''`).
+**D6 — `assessmentLevel` is derived at Station 4, and the TD's required columns.** `TaxDeclaration.assessmentLevel` is `Decimal(5,4)` NOT NULL with no input column anywhere. Because the `DRAFT` TD is created at Station 4 (D7), the value must be computed **there**, as `assessedValue ÷ marketValue` quantized to 4 decimals with `Prisma.Decimal`; posting re-derives it from the `FaasRecord` and returns `409` if the stored draft value disagrees. Station 1 must reject a FAAS where `marketValue <= 0` or `assessedValue > marketValue` (`400`). The new TD also requires `titleNumber` (from `TaxDeclarationRequest.tctNumber`), `declaredArea` (copied from `sourceTd.declaredArea`), `effectivityQuarter` (1–4, from Station 4), and `memoranda` (Station 4 input, default `''`). An `EXEMPT` TD requires **both** `exemptionReason` and `exemptionProofReference`, because the schema's SQL check rejects an exempt row without category and proof.
 
 **D7 — Station 4 creates a `DRAFT` `TaxDeclaration`; posting activates it.** `TaxDeclarationStatus.DRAFT` exists for exactly this, the schema comment on `previousTdId` says it is "set at posting, not when printing a draft", and `DocumentOutput` requires a TD parent for `TD`/`NOA` rows. So Station 4 creates the `DRAFT` TD (with `tdNumber`, title, area, values, year/quarter, taxability, exemption, memoranda) plus its `TD` and `NOA` `DocumentOutput` rows carrying `storagePath` from the DTO. Station 6B activates that row rather than inserting a new one. Find the draft through `DocumentOutput` where `requestId` matches and `documentType = 'TD'`; if it already exists, Station 4 returns `409` instead of creating a second draft.
 
 **D8 — RPT verification is fail-closed.** The caller must not assert the RPT result. Define an injectable port (`RPT_VERIFICATION_SOURCE`, a small interface plus injection token) whose production implementation is **unconfigured and refuses** (`409`, nothing written, no status change). A synthetic implementation is wired only in tests. This implements the owner's decisions 5C and 6A: an unavailable, disabled or unconfigured source leaves the case unverified and unable to advance, and synthetic results never let a real case advance. Consequence: on `main` a real `1.1` case cannot pass `verify-rpt`. That is the approved posture, not a bug — do not add a bypass. Do not add an attestation route in this task; record it as a register item in §11.
 
-**D9 — The `1.1` compliance loop mirrors the merged interim notice behavior.** `main` now carries it in `certifications.service.ts` (PR #13, merged as `126dd73`): `return-for-compliance` records the deficiency and the audit event and leaves `complianceNotifiedAt`/`complianceDueAt` null; `resubmit` stays open and never enforces a stored deadline; `discard` returns `409` with no status change and no discard log. Mirror that behavior for `1.1`. Do not reintroduce the older deadline-at-return pattern. Keep the working-days engine available for the future notice rule, but no clock starts here.
+**D9 — The `1.1` compliance loop mirrors the merged interim notice behavior. RECOMMENDED — owner to confirm before implementing; not yet approved for `1.1`.** `main` now carries it in `certifications.service.ts` (PR #13, merged as `126dd73`): `return-for-compliance` records the deficiency and the audit event and leaves `complianceNotifiedAt`/`complianceDueAt` null; `resubmit` stays open and never enforces a stored deadline; `discard` returns `409` with no status change and no discard log. Mirror that behavior for `1.1`, including preserving the replaced dates in the audit snapshot, treating any delivery reference as unverified, and keeping the original `submittedAt` untouched so the separate 60-day penalty clock is unaffected. Do not reintroduce the older deadline-at-return pattern. Note that `SCHEMA_AUDIT.md` §2 still reads "discard only after 15 working days from notification"; the owner's interim decision supersedes that for both services and the register records the supersession, so follow the decision and add no deadline comparison.
 
 ## 6. Status map (binding)
 
@@ -112,9 +126,9 @@ Every route first: resolve the request through `findRequestForActor`, require th
 | `POST /tax-declarations/:id/discard` | `request:discard_non_compliance` | `PVSD` |
 | `POST /tax-declarations/:id/verify-rpt` | `request:verify_rpt_payment` | `PVSD` |
 | `POST /tax-declarations/:id/complete-evaluation` | `request:evaluate` | `PVSD` |
-| `POST /tax-declarations/:id/station-1/manual-faas` | `faas:prepare_manual` | `PVSD` |
+| `POST /tax-declarations/:id/station-1/manual-faas` | `faas:prepare_manual` | `PVSD`, `EDP`, `TMD` |
 | `POST /tax-declarations/:id/station-2/encode-faas` | `faas:encode_print` | `EDP` |
-| `POST /tax-declarations/:id/station-3/approve-faas` | `faas:review_approve` | `PVSD` |
+| `POST /tax-declarations/:id/station-3/approve-faas` | `faas:review_approve` | `PVSD`, `PAD` |
 | `POST /tax-declarations/:id/station-4/print-td` | `td:print_noa_and_td` | `EDP`, `PVSD` |
 | `POST /tax-declarations/:id/station-5/pre-approve` | `td:pre_approve` | `OCA` |
 | `POST /tax-declarations/:id/station-6/final-approve` | `td:final_approve` | `OCA` |
@@ -123,7 +137,7 @@ Every route first: resolve the request through `findRequestForActor`, require th
 | `POST /tax-declarations/:id/release` | `release:handover_document` | `ARMD`, `ADMIN` |
 | `POST /tax-declarations/:id/forward-for-mailing` | `release:forward_for_mailing` | `ARMD`, `ADMIN` |
 
-Rationale you must preserve: several permissions are held across divisions (`request:evaluate` by ARMD/EDP/ADMIN, `faas:prepare_manual` and all three `release:*` by EDP `DATA_CONTROLLER`, `faas:review_approve` and `td:print_noa_and_td` by PVSD). The division column is what keeps the wrong role out. Station 6 needs no division reasoning to be safe — `CITY_ASSESSOR` holds only `td:final_approve` and `COMPUTER_OPERATOR` only `td:post_approved` — but assert both `403`s anyway.
+Rationale you must preserve: the station divisions follow `SCHEMA_AUDIT.md` §5 rather than convenience — Station 1 is DATA_CONTROLLER/TAX_MAPPER/LAOO_EVALUATOR, Station 3 is LAOO or a section/division lead, Station 4 is COMPUTER_OPERATOR/SECTION_CHIEF. Several permissions are held across divisions (`request:evaluate` by ARMD/EDP/ADMIN, and all three `release:*` by EDP `DATA_CONTROLLER` and TMD `TAX_MAPPER`), so the division column is what keeps the wrong role out: the release routes are ARMD and ADMIN only, and EDP and TMD must be refused there even though the matrix grants them the permission. Station 6 needs no division reasoning to be safe — `CITY_ASSESSOR` holds only `td:final_approve` and `COMPUTER_OPERATOR` only `td:post_approved` — but assert both `403`s anyway.
 
 ## 8. Domain rules
 
@@ -133,7 +147,7 @@ Rationale you must preserve: several permissions are held across divisions (`req
 
 **Penalty gate.** `complete-evaluation` requires a prior `RECORD_AND_RPT_VERIFIED` state and complete documents. Timely → `STATION_1_MANUAL_FAAS`, no payment. Late → `AWAITING_PAYMENT`; the OP is then issued through the **existing** payments endpoint (do not add an OP route here), and `assertRequiredFeeSettledInTx` gates Station 1.
 
-**Stations.** Station 1 records `FaasRecord` (appraiser attribution, normalized `faasSheetNumber`, `marketValue`, `assessedValue`) and rejects a held case, an unverified RPT, or a late case without a settled ₱2,000. Station 3 stamps `FaasRecord.approvedById`/`approvedAt`. Station 4 creates the `DRAFT` TD and its outputs (D7), maps `P2002` on `tdNumber` to `409`, and requires `exemptionReason` when `taxability = 'EXEMPT'`. Station 5 records pre-approval attribution. Station 6A records final-approval attribution in the log and does **not** supersede the prior TD or move ownership.
+**Stations.** Station 1 records `FaasRecord` (appraiser attribution, normalized `faasSheetNumber`, `marketValue`, `assessedValue`) and rejects a held case, an unverified RPT, or a late case without a settled ₱2,000. **Station 2 requires an existing `FaasRecord` for the request** — the timely path enters `STATION_1_MANUAL_FAAS` before Station 1 runs, so the status alone does not prove a FAAS exists; missing → `409`. Station 3 stamps `FaasRecord.approvedById`/`approvedAt`. Station 4 creates the `DRAFT` TD and its outputs (D7), computes `assessmentLevel` (D6), maps `P2002` on `tdNumber` to `409`, and requires both `exemptionReason` and `exemptionProofReference` when `taxability = 'EXEMPT'`. Station 5 records pre-approval attribution. Station 6A records final-approval attribution in the log and does **not** supersede the prior TD or move ownership.
 
 **Station 6B — atomic posting.** One `prisma.$transaction`, in this order:
 1. Re-verify: no active hold, RPT verified, final-approval attribution present, and — when late — `PaymentsService.assertRequiredFeeSettledInTx`.
@@ -143,7 +157,7 @@ Rationale you must preserve: several permissions are held across divisions (`req
 5. `Property.ownerId = request.ownerId` (D1).
 6. Assert the `TD` and `NOA` `DocumentOutput` rows from Station 4 exist for this request and TD; append `TransactionLog`. Any failure rolls back everything.
 
-**Release and mailing.** `ready-for-release` takes `scheduledReleaseAt`, computes `mailDueAt = extendToNextWorkingDay(scheduledReleaseAt + 5 calendar days, holidays)`, stores both, and records notification intent with `deliveryVerified: false` unless delivery evidence is supplied. `release` requires `READY_FOR_RELEASE`, validates claimant valid ID (and SPA details when a representative claims), sets `DocumentOutput.releasedAt`, records recipient acknowledgement in the log snapshot, and moves to `RELEASED`. `forward-for-mailing` requires `READY_FOR_RELEASE` **and** `clock() >= mailDueAt` (else `409`), sets `forwardedForMailingAt`, and moves to `FORWARDED_FOR_MAILING`.
+**Release and mailing.** `ready-for-release` takes `scheduledReleaseAt`, computes `mailDueAt = extendToNextWorkingDay(scheduledReleaseAt + 5 calendar days, holidays)`, stores both, and records notification intent with `deliveryVerified: false` unless delivery evidence is supplied. `release` requires `READY_FOR_RELEASE`, validates the claimant's valid ID (and the SPA when a representative claims), sets `DocumentOutput.releasedAt`, and moves to `RELEASED`. The log snapshot records the **outcome** of that check plus a safe reference — for example `idVerified: true`, `spaVerified: true`, `idType`, and an opaque document reference or a last-four fragment — never the raw ID number, the SPA text, or contact details, per the Actor history rule in `SCHEMA_AUDIT.md`. `forward-for-mailing` requires `READY_FOR_RELEASE` **and** `clock() >= mailDueAt` (else `409`), sets `forwardedForMailingAt`, and moves to `FORWARDED_FOR_MAILING`.
 
 ## 9. DTO and projection rules
 
@@ -164,6 +178,10 @@ Rationale you must preserve: several permissions are held across divisions (`req
 - Posting: legacy source TD with `faasRecordId = null` becomes `SUPERSEDED`; new TD linked by `previousTdId`, `ACTIVE`, `assessmentLevel` derived correctly; `Property.ownerId` updated; double post and stale source TD both `409`; an induced failure inside the transaction leaves no partial writes.
 - Mailing: early forwarding `409`; `mailDueAt` extended past a weekend/holiday; success once eligible; release requires claimant ID and SPA when representative.
 - Illegal station skips: each station endpoint from the wrong entry status is `409`.
+- Penalty order rules: a second order after `OR_VERIFIED` is `409`; a caller-supplied quantity other than `1` or an amount other than `2000.00` is rejected; a timely request is refused an order outright.
+- Station 2 without a `FaasRecord` is `409`; an `EXEMPT` TD without `exemptionProofReference` is `400`.
+- `Property.ownerId` is unchanged at intake, evaluation and print, and changes only inside posting — required whichever D1 mapping is approved.
+- The release log snapshot contains no raw ID number, SPA text or contact details.
 
 **E2E — `test/service-1-1.e2e-spec.ts`** using `configureApp`, CSRF and security headers active (`Sec-Fetch-Site: same-origin` on valid `POST`s; explicit `cross-site` → `403`; `Origin: https://evil.example` → `403`):
 - Full timely happy path: intake → evaluate → verify-rpt (synthetic source) → complete-evaluation → Stations 1–6 (split authority) → ready-for-release → release.
@@ -173,7 +191,7 @@ Rationale you must preserve: several permissions are held across divisions (`req
 
 ## 11. Verification and report
 
-Run and report verbatim exit codes and counts: `npm test`, `npm run test:e2e`, `npm run lint:check`, `npm run typecheck`, `npm run typecheck:ts6`, `npm run build`, `git diff --check`. Then stop.
+After every patch, run and report verbatim exit codes and counts: `npm test`, `npm run test:e2e`, `npm run lint:check`, `npm run typecheck`, `npm run typecheck:ts6`, `npm run build`, `git diff --check`. Report that patch's results, then stop and wait for verification before starting the next patch.
 
 Report: (1) files created/modified with net line counts; (2) the route, permission and division table as implemented; (3) verbatim command results; (4) edge cases and native PostgreSQL assertions the upcoming `H-07`/`B-02` pass must cover — at minimum the source-TD `count === 1` claim, the double-post transition race, `P2002` on `tdNumber` across two requests, and the mailing-date math under a frozen clock; (5) register rows to add for `1.1`, including that its compliance loop shares the interim notice behavior and that its RPT gate is fail-closed pending ADR-008.
 
@@ -187,7 +205,8 @@ Report: (1) files created/modified with net line counts; (2) the route, permissi
 6. `assessmentLevel` has no input column and `DocumentOutput` needs a TD parent, and `DRAFT` TDs are explicitly supported; hence D6 and D7.
 7. The owner's decisions 5C/6A and the draft ADR-008 rule out a caller-asserted RPT result; hence D8.
 8. The owner's decisions 1–3 replaced the deadline-at-return behavior, and PR #13 is merged, so `main` carries the interim notice loop. Mirroring `certifications.service.ts` from `main` gives `1.1` the correct behavior; reintroducing the older pattern would recreate the defect; hence D9.
-9. The earlier budget (1,600 lines) was roughly half of what this surface costs: `2.1`, with fewer routes and no station pipeline, is 1,057 production and 1,525 test lines.
+9. The earlier budget (1,600 lines) was roughly half of what this surface costs: `2.1`, with fewer routes and no station pipeline, is 1,057 production and 1,525 test lines. The single-session override is therefore withdrawn in favour of serial patches inside the governance cap.
+10. Second review round: D1 is downgraded from assumed policy to an open owner decision; D3 is tightened to one order per request per `SCHEMA_AUDIT.md` §4; the Station 1 and Station 3 divisions are corrected to `SCHEMA_AUDIT.md` §5, where they were narrower than the accepted audit; `assessmentLevel` moves to Station 4 because the draft row needs it; Station 2 gains the FAAS precondition; `EXEMPT` requires proof as well as reason; and the release log records the verification outcome rather than raw ID or SPA data.
 
 ## 13. Stop conditions
 
