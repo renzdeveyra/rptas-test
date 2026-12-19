@@ -470,6 +470,8 @@ describe('Service 2.1 evaluation and compliance loop', () => {
         where: { id: requestId, status: 'UNDER_EVALUATION' },
         data: {
           deficiencyRemarks: 'Missing owner government ID',
+          complianceNotifiedAt: null,
+          complianceDueAt: null,
           status: 'RETURNED_FOR_COMPLIANCE',
         },
       },
@@ -479,13 +481,49 @@ describe('Service 2.1 evaluation and compliance loop', () => {
         deficiencyRemarks: 'Missing owner government ID',
         complianceNotifiedAt: null,
         complianceDueAt: null,
+        previousComplianceNotifiedAt: null,
+        previousComplianceDueAt: null,
         notification: { deliveryVerified: false, deliveryReference: null },
       },
     });
   });
 
-  it('claims delivery only when a reference proves it', async () => {
-    const { prisma } = scenario({ status: 'UNDER_EVALUATION' });
+  it('clears the dates of a previous cycle and keeps them in the audit history', async () => {
+    const { prisma, updates, logs } = scenario({
+      status: 'UNDER_EVALUATION',
+      actor: {
+        complianceNotifiedAt: new Date('2026-01-05T08:00:00.000Z'),
+        complianceDueAt: new Date('2026-01-26T08:00:00.000Z'),
+      },
+    });
+    const result = await certifications(prisma).returnForCompliance(
+      principal('ASSESSMENT_CLERK_III'),
+      requestId,
+      { deficiencyRemarks: 'Missing owner government ID' },
+    );
+    expect(result.complianceNotifiedAt).toBeNull();
+    expect(result.complianceDueAt).toBeNull();
+    expect(updates).toEqual([
+      {
+        where: { id: requestId, status: 'UNDER_EVALUATION' },
+        data: {
+          deficiencyRemarks: 'Missing owner government ID',
+          complianceNotifiedAt: null,
+          complianceDueAt: null,
+          status: 'RETURNED_FOR_COMPLIANCE',
+        },
+      },
+    ]);
+    expect(logs[0]).toMatchObject({
+      formDataSnapshot: {
+        previousComplianceNotifiedAt: '2026-01-05T08:00:00.000Z',
+        previousComplianceDueAt: '2026-01-26T08:00:00.000Z',
+      },
+    });
+  });
+
+  it('records a supplied delivery reference as unverified', async () => {
+    const { prisma, logs } = scenario({ status: 'UNDER_EVALUATION' });
     const result = await certifications(prisma).returnForCompliance(
       principal('ASSESSMENT_CLERK_III'),
       requestId,
@@ -496,7 +534,17 @@ describe('Service 2.1 evaluation and compliance loop', () => {
       },
     );
     expect(result.notificationChannel).toBe(NotificationChannel.EMAIL);
-    expect(result.deliveryVerified).toBe(true);
+    expect(result.deliveryVerified).toBe(false);
+    expect(result.complianceDueAt).toBeNull();
+    expect(logs[0]).toMatchObject({
+      formDataSnapshot: {
+        complianceDueAt: null,
+        notification: {
+          deliveryReference: 'SMTP-QUEUE-8891',
+          deliveryVerified: false,
+        },
+      },
+    });
   });
 
   it('keeps submittedAt on resubmission and stamps completion only when complete', async () => {
@@ -577,7 +625,6 @@ describe('Service 2.1 evaluation and compliance loop', () => {
       certifications(prisma).discard(
         principal('ASSESSMENT_CLERK_III'),
         requestId,
-        { remarks: 'No compliance' },
       ),
     ).rejects.toThrow(/paused for Service 2.1/);
     expect(updates).toEqual([]);
@@ -596,9 +643,7 @@ describe('Service 2.1 evaluation and compliance loop', () => {
       certifications(
         prisma,
         () => new Date('2026-06-01T00:00:00.000Z'),
-      ).discard(principal('ASSESSMENT_CLERK_III'), requestId, {
-        remarks: 'No compliance after 15 working days',
-      }),
+      ).discard(principal('ASSESSMENT_CLERK_III'), requestId),
     ).rejects.toThrow(/paused for Service 2.1/);
     expect(updates).toEqual([]);
   });

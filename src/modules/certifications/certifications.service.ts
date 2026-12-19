@@ -26,10 +26,8 @@ import {
   assertNotTerminal,
 } from '../requests/requests.service.js';
 import { specialRoutingReasons } from '../requests/special-routing.js';
-import { hasDeadlineElapsed } from '../requests/working-days.js';
 import {
   type CreateCtcTdDto,
-  type DiscardDto,
   NotificationChannel,
   type PreApproveCertificationDto,
   type PrintCertificationDto,
@@ -73,19 +71,13 @@ export const EVALUATION_ENTRY_STATUSES: readonly RequestStatus[] = [
 ];
 
 /**
- * Nothing in the schema records that a compliance notice was served, and a
- * `complianceDueAt` written before this change started a period from a notice
- * that was never served. A stored deadline therefore cannot stand in for proof,
- * so no compliance period is started, ended, or enforced. Flip this when the
- * notice rule and the column that records service land.
+ * Non-compliance discard is closed for Service 2.1. No notice has been served,
+ * nothing in the schema records service, and a `complianceDueAt` written by the
+ * earlier code cannot be told apart from one backed by evidence. No timestamp
+ * may therefore authorise a discard; resubmission stays open.
  */
-const NOTICE_SERVICE_RECORDED: boolean = false;
-
-function hasVerifiedNotice(request: {
-  complianceNotifiedAt: Date | null;
-}): boolean {
-  return NOTICE_SERVICE_RECORDED && request.complianceNotifiedAt !== null;
-}
+const DISCARD_PAUSED =
+  'Non-compliance discard is paused for Service 2.1: no served compliance notice is recorded. Resubmission stays open.';
 
 export function normalizeCertificationNumber(value: string): string {
   return value.trim().replace(/\s+/g, ' ').toUpperCase();
@@ -265,7 +257,11 @@ export class CertificationsService {
   ) {
     const personnelId = this.requirePersonnel(principal);
     const recordedAt = this.clock();
-    const notification = this.notificationIntent(dto, recordedAt);
+    // A reference is recorded but proves nothing until the notice rule says what
+    // counts as served, so this path never claims delivery.
+    const notification = this.notificationIntent(dto, recordedAt, {
+      deliveryVerified: false,
+    });
     return this.prisma.$transaction(async (tx) => {
       const request = await this.requireCertification(tx, id);
       assertNotTerminal(request.status);
@@ -283,9 +279,19 @@ export class CertificationsService {
           deficiencyRemarks: dto.deficiencyRemarks,
           complianceNotifiedAt: null,
           complianceDueAt: null,
+          previousComplianceNotifiedAt:
+            request.complianceNotifiedAt?.toISOString() ?? null,
+          previousComplianceDueAt:
+            request.complianceDueAt?.toISOString() ?? null,
           notification,
         },
-        data: { deficiencyRemarks: dto.deficiencyRemarks },
+        // A new cycle starts with no active deadline; the dates it replaces stay
+        // in the snapshot above rather than in the columns.
+        data: {
+          deficiencyRemarks: dto.deficiencyRemarks,
+          complianceNotifiedAt: null,
+          complianceDueAt: null,
+        },
       });
       return {
         id,
@@ -350,52 +356,19 @@ export class CertificationsService {
     });
   }
 
-  async discard(
-    principal: AuthenticatedPrincipal,
-    id: string,
-    dto: DiscardDto,
-  ) {
-    const personnelId = this.requirePersonnel(principal);
-    const discardedAt = this.clock();
+  /**
+   * Closed for Service 2.1 until the notice rule and the evidence that a notice
+   * was served exist. The request keeps its status and no discard is logged.
+   */
+  async discard(principal: AuthenticatedPrincipal, id: string) {
+    this.requirePersonnel(principal);
     return this.prisma.$transaction(async (tx) => {
       const request = await this.requireCertification(tx, id);
       if (request.status !== COMPLIANCE_STATUS)
         throw new ConflictException(
           `Request is ${request.status}, not returned for compliance`,
         );
-      if (!hasVerifiedNotice(request))
-        throw new ConflictException(
-          'Non-compliance discard is paused for Service 2.1 until a served compliance notice is recorded',
-        );
-      const dueAt = request.complianceDueAt;
-      if (!dueAt)
-        throw new ConflictException('Compliance deadline is not recorded');
-      if (!hasDeadlineElapsed(dueAt, discardedAt))
-        throw new ConflictException(
-          'The 15-working-day compliance period has not elapsed',
-        );
-      this.assertTransition(request.status, 'DISCARDED_NON_COMPLIANCE');
-      await this.requests.transition(tx, {
-        requestId: id,
-        actorId: principal.userAccountId,
-        personnelId,
-        actionPerformed: 'DISCARDED_NON_COMPLIANCE',
-        from: request.status,
-        to: 'DISCARDED_NON_COMPLIANCE',
-        remarks: dto.remarks,
-        formDataSnapshot: {
-          deficiencyRemarks: request.deficiencyRemarks,
-          complianceNotifiedAt:
-            request.complianceNotifiedAt?.toISOString() ?? null,
-          complianceDueAt: dueAt.toISOString(),
-          discardedAt: discardedAt.toISOString(),
-        },
-      });
-      return {
-        id,
-        status: 'DISCARDED_NON_COMPLIANCE' as RequestStatus,
-        discardedAt,
-      };
+      throw new ConflictException(DISCARD_PAUSED);
     });
   }
 
@@ -582,7 +555,9 @@ export class CertificationsService {
     dto: ReadyForReleaseDto,
   ) {
     const notifiedAt = this.clock();
-    const notification = this.notificationIntent(dto, notifiedAt);
+    const notification = this.notificationIntent(dto, notifiedAt, {
+      deliveryVerified: true,
+    });
     return this.prisma.$transaction(async (tx) => {
       const request = await this.requireCertification(tx, id);
       assertNotTerminal(request.status);
@@ -672,17 +647,21 @@ export class CertificationsService {
     return request;
   }
 
-  /** Intent is recorded always; delivery is only claimed with a reference. */
+  /**
+   * Intent is recorded always. A reference is only treated as proof of delivery
+   * where the caller says that evidence is accepted; compliance returns do not.
+   */
   private notificationIntent(
     dto: NotificationInput,
     intendedAt: Date,
+    { deliveryVerified }: { deliveryVerified: boolean },
   ): NotificationIntent {
     const deliveryReference = dto.deliveryReference ?? null;
     return {
       channel: dto.notificationChannel ?? NotificationChannel.PORTAL,
       intendedAt: intendedAt.toISOString(),
       deliveryReference,
-      deliveryVerified: deliveryReference !== null,
+      deliveryVerified: deliveryVerified && deliveryReference !== null,
     };
   }
 
