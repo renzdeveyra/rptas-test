@@ -4,6 +4,10 @@
 You are executing Patch 2 ONLY of `prompts/TASK_4_SERVICE_1_1.md`
 as the 6.3 Astra orchestrator and Feature Writer.
 
+The workspace usually opens on `main`. §0.1 switches to the PR branch, and that
+switch is expected — it is not a divergence, not a halt condition, and not a
+reason to ask the owner for permission.
+
 Read the repository files directly. Do not use codebase-memory-mcp.
 Do not implement any portion of Patches 3–7.
 
@@ -26,38 +30,63 @@ originally stopped at `bb9dc03`, so it did not contain any of:
 
 The project owner has already synced the branch by merging `origin/main` into it.
 
-### 0.1 Confirm the sync (do not redo it)
+### 0.1 Establish the branch — expected, never a halt
+
+A fresh workspace normally opens on `main`, and this clone is single-branch
+(`remote.origin.fetch` tracks `main` only), so a plain `git fetch origin` will
+not bring the PR branch into the repo. Both facts are normal. Select the
+existing branch first; this is branch selection, not repair.
 
 ```bash
-git fetch origin
-git status
+git status --porcelain
+git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+git switch -c feat/slice1-task4-service-1-1 --track origin/feat/slice1-task4-service-1-1 2>/dev/null || git switch feat/slice1-task4-service-1-1
+git merge --ff-only origin/feat/slice1-task4-service-1-1
+```
+
+Rules for this step:
+
+- Being on `main`, or having no local copy of the branch, is NOT a failure and
+  NOT a reason to halt. Run the commands above and continue.
+- If `git status --porcelain` prints anything, stop and report those paths
+  instead of switching or stashing.
+- Only these are halt conditions: the branch does not exist on the remote, the
+  checkout fails, or `git merge --ff-only` refuses because the local branch has
+  diverged.
+- Never reset, rebase, amend, force-push, or merge `main` into the branch. The
+  sync merge already exists; `--ff-only` is the only merge permitted here.
+
+### 0.2 Verify the sync
+
+```bash
+git rev-parse --abbrev-ref HEAD
+git rev-list --count HEAD..origin/main
 git log --oneline --graph -6
 ```
 
 Confirm ALL of the following before editing:
 
 1. HEAD is on `feat/slice1-task4-service-1-1`.
-2. HEAD contains a merge commit whose other parent is `origin/main`, and the
-   branch is not behind `origin/main` (`git rev-list --count HEAD..origin/main`
-   prints `0`).
-3. `AGENTS.md` contains rule 8 ("Model routing").
-4. `.agents/agents/independent-verifier.md` and `.agents/agents/feature-writer.md`
+2. `git rev-list --count HEAD..origin/main` prints `0`.
+3. HEAD contains a merge commit whose other parent is on `origin/main`.
+4. `AGENTS.md` contains rule 8 ("Model routing").
+5. `.agents/agents/independent-verifier.md` and `.agents/agents/feature-writer.md`
    exist in the working tree.
 
 That merge commit is the **Patch 2 baseline**. Record its SHA as
 `BASELINE_COMMIT` in the final report. Patch 1's verified head stays
 `bb9dc03`; the merge adds governance files only.
 
-Do NOT re-merge, rebase, amend, or force-push. If any check above fails, stop
-and report rather than repairing the branch yourself.
+If a check here fails after §0.1 succeeded, stop and report. Do not attempt a
+second repair.
 
-### 0.2 Reading governance
+### 0.3 Reading governance
 
 Read governance from the working tree (it now matches `origin/main`). If any
 governance file differs from `git show origin/main:<path>`, `origin/main` wins
 and you stop and report the divergence.
 
-### 0.3 Verifier dispatch is not optional configuration
+### 0.4 Verifier dispatch is not optional configuration
 
 Every independent verification in §12 runs through
 `subagent_type: independent-verifier`. That agent file pins `model: Default`.
@@ -96,7 +125,7 @@ Before editing:
 1. Inspect git status, current branch and HEAD.
 2. Confirm the verified Patch 1 implementation is present.
 3. Check PR #17's current state and exact-head CI results.
-4. Confirm the §0.1 governance sync merge is HEAD's most recent merge and
+4. Confirm the §0.2 governance sync merge is HEAD's most recent merge and
    record its SHA as `BASELINE_COMMIT`.
 5. If the branch has diverged, contains unexpected changes, or an
    unresolved owner hold exists, stop and report rather than resetting
